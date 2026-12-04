@@ -44,16 +44,30 @@ test("question data is well formed", () => {
   assert.ok(data.build("e", "all", true).length >= 50);
 });
 
-test("solo game: answer, 50:50 and hint", async () => {
+test("solo game: settings, start button, answer, 50:50 and hint", async () => {
   const p = await page();
   await p.goto(BASE + "/index.html");
+  assert.equal(await p.locator(".ans").count(), 0, "no question before start");
+  await p.click('[data-set="mode"][data-v="5"]');
+  await p.click('[data-set="time"][data-v="0"]');
+  await p.click('[data-set="life"][data-v="0"]');
+  await p.click("[data-start]");
+  assert.equal(await p.locator("#timer").isVisible(), false, "no timer when time is off");
+  assert.equal(await p.locator("[data-fifty]").count(), 0, "lifelines off");
+  assert.match(await p.locator("#stats").innerText(), /1\/5/);
+  await p.click("[data-menu]");
+  await p.click('[data-set="time"][data-v="20"]');
+  await p.click('[data-set="life"][data-v="2"]');
+  await p.click("[data-start]");
   await p.click("[data-fifty]");
   assert.equal(await p.locator(".ans.gone").count(), 2);
   await p.click("[data-hint]");
   assert.match(await p.locator("#hint").innerText(), /คำใบ้/);
   await p.locator(".ans:not(.gone)").first().click();
   await p.waitForSelector("[data-next]");
-  await p.click('[data-cat="e"]');
+  await p.click("[data-menu]");
+  await p.click('[data-set="cat"][data-v="e"]');
+  await p.click("[data-start]");
   assert.equal(await p.locator(".tag").innerText(), "ทายจากอีโมจิ");
   assert.deepEqual(p.errors, []);
 });
@@ -79,7 +93,7 @@ const startShow = async () => {
 
 test("show mode: buzzer race, wrong answer reopens, right answer scores", async () => {
   const {host, a, b} = await startShow();
-  await host.click("[data-next]");
+  await host.click("[data-start]");
   await a.waitForSelector("[data-buzz]:not([disabled])");
   await a.click("[data-buzz]");
   await host.waitForFunction(() => window.__host.g.phase === "locked");
@@ -104,8 +118,11 @@ test("show mode: buzzer race, wrong answer reopens, right answer scores", async 
 
 test("show mode: everyone answers, no answer key leaks before reveal", async () => {
   const {host, a, b} = await startShow();
-  await host.click('[data-style="all"]');
-  await host.click("[data-next]");
+  await host.click('[data-set="style"][data-v="all"]');
+  await host.click('[data-set="pts"][data-v="200"]');
+  await host.click('[data-set="time"][data-v="10"]');
+  await host.click("[data-start]");
+  await a.waitForFunction(() => window.__play.st?.phase === "count");
   await a.waitForSelector("[data-pick]:not([disabled])");
   const st = await a.evaluate(() => window.__play.st);
   assert.equal(st.correct, undefined, "correct index must not be sent while open");
@@ -115,7 +132,7 @@ test("show mode: everyone answers, no answer key leaks before reveal", async () 
   await b.click(`[data-pick="${(right + 1) % 4}"]`);
   await host.waitForFunction(() => window.__host.g.phase === "reveal"); // auto-reveal once all answered
   const scores = await host.evaluate(() => Object.fromEntries([...window.__host.players.values()].map(p => [p.name, p.score])));
-  assert.ok(scores["อาย"] >= 100 && scores["บี"] === 0, JSON.stringify(scores));
+  assert.ok(scores["อาย"] >= 200 && scores["อาย"] <= 250 && scores["บี"] === 0, JSON.stringify(scores));
   // player reconnects after the phone drops and keeps their score
   await a.reload();
   await a.waitForFunction(() => window.__play.online && window.__play.st, null, {timeout: 20000});
@@ -123,9 +140,23 @@ test("show mode: everyone answers, no answer key leaks before reveal", async () 
   for (const p of [host, a, b]) assert.deepEqual(p.errors, []);
 });
 
+test("show mode: game ends by itself after the chosen number of questions", async () => {
+  const {host, a} = await startShow();
+  await host.click('[data-set="count"][data-v="5"]');
+  await host.click("[data-start]");
+  for (let i = 0; i < 5; i++) {
+    await host.waitForFunction(() => window.__host.g.phase === "open", null, {timeout: 10000});
+    await host.click("[data-reveal]");
+    await host.click("[data-next]");
+  }
+  await host.waitForFunction(() => window.__host.g.phase === "end");
+  await a.waitForFunction(() => window.__play.st.phase === "end");
+  assert.equal(await host.locator("#setup").isVisible(), true, "settings come back after the game");
+});
+
 test("show mode: host refresh keeps the room code, players and scores", async () => {
   const {host, a, b} = await startShow();
-  await host.click("[data-next]");
+  await host.click("[data-start]");
   await a.waitForSelector("[data-buzz]:not([disabled])");
   await a.click("[data-buzz]");
   await host.waitForFunction(() => window.__host.g.phase === "locked");
