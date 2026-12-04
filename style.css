@@ -1,0 +1,129 @@
+/* VOICE occasion: a playful game, loud but tidy
+   IDEA a page of manga: inked panels, screentone, speed lines, a speech bubble
+   PICTURE the question panel itself, speed lines bursting behind a big bubble
+   COLOUR paper white or ink black ground, ink, manga-cover red #e5232c, yellow #ffd21f
+   TYPE Mitr for display, Noto Sans Thai for text
+   LAYOUT header strip with stats, question panel full width, 2x2 answer panels; one column on a phone */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111113);--ink:light-dark(#141414,#f4f4f4);--paper:light-dark(#ffffff,#1d1d21);--soft:light-dark(#f1f1f1,#26262b);--mute:light-dark(#5b5b5b,#b4b4b8);--red:#e5232c;--yel:#ffd21f;--grn:light-dark(#11804a,#3ccf86);--line:light-dark(#141414,#e9e9e9)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans Thai",system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+.wrap{max-width:1000px;margin:0 auto;padding:16px max(16px,4vw) 32px}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;margin-bottom:12px}
+h1{font:600 clamp(32px,5vw,44px)/1.05 Mitr,sans-serif;letter-spacing:-.01em;margin:0;display:flex;align-items:center;gap:10px}
+h1 .mark{background:var(--red);color:#fff;padding:2px 12px 4px;border:3px solid var(--line);transform:rotate(-3deg);display:inline-block}
+.stats{display:flex;flex-wrap:wrap;gap:8px}
+.st{border:2.5px solid var(--line);background:var(--paper);padding:4px 12px;border-radius:6px;display:flex;flex-direction:column;line-height:1.2;min-width:70px}
+.st small{font-size:13px;color:var(--mute)}
+.st b{font:700 20px/1.2 "Noto Sans Thai",sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
+.st.hot b{color:var(--red)}
+.opts{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin-bottom:14px}
+.grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.grp>span{font-size:14px;color:var(--mute);margin-right:2px}
+.chip{border:2px solid var(--line);background:var(--paper);border-radius:999px;padding:6px 14px;min-height:40px;font-size:15px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.grp>label{font-size:14px;color:var(--mute);margin-right:2px}
+.sel{appearance:none;-webkit-appearance:none;font:inherit;font-size:16px;font-weight:700;color:var(--ink);padding-right:38px;max-width:100%;background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23e5232c' stroke-width='2.5'/%3E%3C/svg%3E") no-repeat right 14px center}
+.sel:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+.grp[hidden]{display:none}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin-left:auto}
+.timer{height:12px;border:2.5px solid var(--line);border-radius:99px;overflow:hidden;background:var(--soft);margin-bottom:12px}
+.timer i{display:block;height:100%;width:100%;background:var(--yel);transform-origin:left;transition:background .3s}
+.timer.low i{background:var(--red)}
+.panel{position:relative;border:4px solid var(--line);background:var(--paper);overflow:hidden;min-height:clamp(220px,34vh,320px);display:grid;place-items:center;padding:56px clamp(16px,4vw,48px) 28px;box-shadow:8px 8px 0 var(--line)}
+.panel::before{content:"";position:absolute;inset:-50%;background:repeating-conic-gradient(from 0deg at 50% 50%,color-mix(in srgb,var(--ink) 11%,transparent) 0deg 2.2deg,transparent 2.2deg 7deg);pointer-events:none}
+.panel::after{content:"";position:absolute;inset:0;background:radial-gradient(color-mix(in srgb,var(--ink) 16%,transparent) 1.2px,transparent 1.6px) 0 0/9px 9px;-webkit-mask:linear-gradient(160deg,transparent 55%,#000);mask:linear-gradient(160deg,transparent 55%,#000);pointer-events:none}
+.tag{position:absolute;top:12px;left:12px;z-index:1;background:var(--yel);color:#141414;border:2.5px solid #141414;font:600 15px/1 Mitr,sans-serif;padding:7px 12px 8px;transform:rotate(-2deg)}
+.qno{position:absolute;top:14px;right:14px;z-index:1;font:600 15px/1 Mitr,sans-serif;color:var(--mute)}
+.bubble{position:relative;z-index:1;background:var(--paper);border:3px solid var(--line);border-radius:28px;padding:20px clamp(18px,3vw,32px);max-width:720px;text-align:center}
+.bubble::after{content:"";position:absolute;left:18%;bottom:-19px;width:28px;height:28px;background:var(--paper);border-right:3px solid var(--line);border-bottom:3px solid var(--line);transform:skewX(-25deg) rotate(45deg)}
+.prompt{font:500 clamp(19px,2.6vw,25px)/1.5 "Noto Sans Thai",sans-serif;margin:0;text-wrap:balance}
+.prompt.big{font:600 clamp(28px,5vw,44px)/1.2 Mitr,sans-serif}
+.ask{margin:10px 0 0;color:var(--mute);font-size:16px}
+.answers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:22px}
+.ans{position:relative;text-align:left;border:3px solid var(--line);background:var(--paper);border-radius:8px;padding:12px 14px 12px 56px;min-height:72px;box-shadow:4px 4px 0 var(--line);transition:transform .08s,box-shadow .08s}
+.ans:hover:not(:disabled){transform:translate(-2px,-2px);box-shadow:6px 6px 0 var(--line)}
+.ans:active:not(:disabled){transform:translate(3px,3px);box-shadow:1px 1px 0 var(--line)}
+.ans:disabled{cursor:default}
+.ans .k{position:absolute;left:12px;top:50%;translate:0 -50%;width:32px;height:32px;border:2.5px solid var(--line);border-radius:50%;display:grid;place-items:center;font:600 16px/1 Mitr,sans-serif}
+.ans .t{display:block;font-weight:700;font-size:17px;line-height:1.35}
+.ans .e{display:block;font-size:14px;color:var(--mute);line-height:1.3}
+.ans.ok{background:var(--grn);color:#fff;border-color:var(--line)}
+.ans.ok .e,.ans.no .e{color:inherit;opacity:.85}
+.ans.no{background:var(--red);color:#fff}
+.ans.dim{opacity:.45}
+.foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-top:18px;min-height:52px}
+.fb{font:600 20px/1.3 Mitr,sans-serif}
+.fb.ok{color:var(--grn)}.fb.no{color:var(--red)}
+.fb small{display:block;font:400 15px/1.4 "Noto Sans Thai",sans-serif;color:var(--mute)}
+.btn{border:3px solid var(--line);background:var(--red);color:#fff;font:600 18px/1 Mitr,sans-serif;padding:12px 22px;min-height:48px;border-radius:8px;box-shadow:4px 4px 0 var(--line)}
+.btn.alt{background:var(--paper);color:var(--ink)}
+.btn:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--line)}
+.hint{font-size:14px;color:var(--mute)}
+.pop{position:absolute;z-index:2;right:20px;bottom:16px;font:600 30px/1 Mitr,sans-serif;color:var(--red);-webkit-text-stroke:1px var(--paper);animation:pop .7s ease-out both}
+@keyframes pop{0%{transform:scale(.4) rotate(-8deg);opacity:0}40%{transform:scale(1.15) rotate(-4deg);opacity:1}100%{transform:scale(1) rotate(-4deg)}}
+.end{position:relative;z-index:1;text-align:center;max-width:620px}
+.end h2{font:600 clamp(30px,5vw,44px)/1.1 Mitr,sans-serif;margin:0 0 6px}
+.score{font:700 clamp(56px,11vw,96px)/1 "Noto Sans Thai",sans-serif;color:var(--red);-webkit-text-stroke:2px var(--line);margin:6px 0}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+.grid3 div{border:2.5px solid var(--line);background:var(--paper);border-radius:8px;padding:8px}
+.grid3 b{display:block;font:700 24px/1.2 "Noto Sans Thai",sans-serif}
+.grid3 small{font-size:13px;color:var(--mute)}
+.review{margin-top:22px}
+.review h3{font:600 22px/1.2 Mitr,sans-serif;margin:0 0 10px}
+.review ol{margin:0;padding-left:1.4em;display:grid;gap:8px}
+.review li span{color:var(--mute)}
+.review b{color:var(--grn)}
+.credit{margin-top:28px;font-size:13px;color:var(--mute)}
+@media(max-width:600px){.answers{grid-template-columns:minmax(0,1fr)}.ans{min-height:60px}.panel{box-shadow:5px 5px 0 var(--line)}.st{min-width:0;padding:3px 10px}.st b{font-size:18px}.hint{display:none}}
+@media(prefers-reduced-motion:reduce){.pop{animation:none}.ans{transition:none}}
+/* lifelines */
+.life{display:flex;gap:8px;flex-wrap:wrap}
+.lf{border:2.5px solid var(--line);background:var(--yel);color:#141414;border-radius:8px;padding:6px 12px;min-height:44px;font:600 15px/1 Mitr,sans-serif;box-shadow:3px 3px 0 var(--line)}
+.lf:disabled{background:var(--soft);color:var(--mute);box-shadow:none;cursor:default}
+.ans.gone{visibility:hidden}
+.hintbox{margin:10px 0 0;font-weight:700;color:var(--red)}
+.nav{display:flex;gap:14px;flex-wrap:wrap;font-size:15px}
+.nav a{color:var(--ink);font-weight:700}
+/* show mode (host + player) */
+.show{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start}
+@media(max-width:900px){.show{grid-template-columns:minmax(0,1fr)}}
+.side{display:grid;gap:14px}
+.card{border:3px solid var(--line);background:var(--paper);border-radius:10px;padding:14px;box-shadow:5px 5px 0 var(--line)}
+.card h3{font:600 20px/1.2 Mitr,sans-serif;margin:0 0 10px}
+.code{font:700 44px/1 Mitr,sans-serif;letter-spacing:.08em;color:var(--red)}
+.qr svg{width:100%;max-width:220px;height:auto;display:block;background:#fff;border:2px solid var(--line)}
+.url{font-size:13px;word-break:break-all;color:var(--mute)}
+.board{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.board li{display:flex;align-items:center;gap:8px;border:2px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--paper)}
+.board li.buzz{background:var(--yel);color:#141414}
+.board .nm{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board .sc{font:700 18px/1 "Noto Sans Thai",sans-serif;font-variant-numeric:tabular-nums}
+.board .dot{width:10px;height:10px;border-radius:50%;background:var(--grn);flex:none}
+.board .dot.off{background:var(--mute);opacity:.5}
+.board .mk{font-size:14px;min-width:24px;text-align:center}
+.mini{border:2px solid var(--line);background:var(--paper);border-radius:6px;min-width:34px;min-height:34px;font-weight:700;padding:0 6px}
+.status{font:600 clamp(22px,3vw,30px)/1.3 Mitr,sans-serif;margin:16px 0 4px;min-height:40px}
+.status.buzz{color:var(--red)}
+.ctl{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.btn.ok{background:var(--grn)}
+.empty{color:var(--mute);font-size:15px}
+/* player phone */
+.phone{max-width:520px;margin:0 auto}
+.bell{display:block;width:min(78vw,340px);aspect-ratio:1;margin:18px auto;border-radius:50%;border:6px solid var(--line);background:var(--red);color:#fff;font:600 clamp(36px,10vw,56px)/1 Mitr,sans-serif;box-shadow:0 10px 0 var(--line);touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none}
+.bell:active:not(:disabled){transform:translateY(8px);box-shadow:0 2px 0 var(--line)}
+.bell:disabled{background:var(--soft);color:var(--mute);cursor:default}
+.ans{touch-action:manipulation}
+.join{display:grid;gap:12px;max-width:420px}
+.join input{font:inherit;font-size:20px;padding:12px 14px;border:3px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);min-height:52px}
+.join label{font-weight:700}
+.me{display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:700;margin-bottom:10px}
+.conn{font-size:14px;color:var(--mute);font-weight:400}
+.conn.off{color:var(--red)}
+.big-msg{text-align:center;font:600 clamp(24px,6vw,34px)/1.3 Mitr,sans-serif;margin:18px 0}
+.big-msg.ok{color:var(--grn)}.big-msg.no{color:var(--red)}
+@media(max-width:600px){.ans.gone{display:none}}
+.show .ans .t{font-size:clamp(17px,1.8vw,24px)}

@@ -1,0 +1,11 @@
+{
+  "name": "anime-guess",
+  "private": true,
+  "scripts": {
+    "serve": "node tools/serve.mjs",
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.59"
+  }
+}

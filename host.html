@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ทายอนิเมะ · จอพิธีกร</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;600&family=Noto+Sans+Thai:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap" style="max-width:1280px">
+  <header>
+    <h1><span class="mark">ทาย</span>อนิเมะ <small style="font-size:.5em">จอพิธีกร</small></h1>
+    <p class="nav"><a href="index.html">เล่นคนเดียว</a></p>
+  </header>
+  <div class="opts">
+    <div class="grp" id="sers"></div>
+    <div class="grp" id="cats"></div>
+    <div class="grp" id="styles"></div>
+  </div>
+  <div class="show">
+    <main>
+      <div class="timer" id="timer"><i id="bar"></i></div>
+      <section class="panel" id="panel" aria-live="polite"></section>
+      <div id="opts"></div>
+      <p class="status" id="status" aria-live="assertive"></p>
+      <div class="ctl" id="ctl"></div>
+    </main>
+    <aside class="side">
+      <div class="card">
+        <h3>เข้าร่วมเกม</h3>
+        <div class="code" id="code">····</div>
+        <p class="url" id="net">กำลังเปิดห้อง…</p>
+        <div class="qr" id="qr"></div>
+        <p class="url" id="url"></p>
+      </div>
+      <div class="card">
+        <h3>ผู้เล่น <span id="pc"></span></h3>
+        <ul class="board" id="board"></ul>
+      </div>
+    </aside>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="questions.js"></script>
+<script>
+{
+// shortcut: PeerJS's free cloud broker + public STUN only (no TURN); some venue/school networks block peer-to-peer. If players can't connect, put every device on one phone hotspot, or add a TURN server to `new Peer(..., {config})`.
+const PREFIX="animeguess-show-",LIMIT=20;
+const $=id=>document.getElementById(id);
+const store={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const newCode=()=>Array.from({length:4},()=>"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(Math.random()*32)]).join("");
+let code=store.get("show-code",null)||newCode();
+const players=new Map(Object.entries(store.get("show-players",{})).map(([id,p])=>[id,{id,name:p.name,score:p.score,conn:null}]));
+const cfg={cat:"all",ser:"all",spoil:true,style:"buzz"};
+const g={deck:[],i:-1,qid:0,phase:"lobby",buzzer:null,out:new Set(),picks:{},t0:0,left:LIMIT,result:null};
+let tick=null;
+
+/* ---------- sound ---------- */
+let ac=null;
+const beep=(f,d,type="square",v=.15)=>{try{ac=ac||new AudioContext();const o=ac.createOscillator(),gn=ac.createGain();o.type=type;o.frequency.value=f;gn.gain.setValueAtTime(v,ac.currentTime);gn.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(gn).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}};
+const sfx={buzz:()=>{beep(880,.35);setTimeout(()=>beep(1175,.45),120)},ok:()=>{beep(660,.15,"sine",.25);setTimeout(()=>beep(990,.3,"sine",.25),140)},no:()=>beep(160,.5,"sawtooth",.2)};
+document.addEventListener("click",()=>{try{ac=ac||new AudioContext();ac.resume()}catch(e){}},{once:true});
+
+/* ---------- network ---------- */
+let peer,tries=0;
+const save=()=>store.set("show-players",Object.fromEntries([...players].map(([id,p])=>[id,{name:p.name,score:p.score}])));
+const open=()=>{
+  store.set("show-code",code);
+  $("code").textContent=code;
+  const url=new URL("play.html?room="+code,location.href).href;
+  $("url").textContent=url;
+  try{const qr=qrcode(0,"M");qr.addData(url);qr.make();$("qr").innerHTML=qr.createSvgTag(5,2)}catch(e){$("qr").textContent=""}
+  peer=new Peer(PREFIX+code);
+  peer.on("open",()=>{tries=0;$("net").textContent="ห้องพร้อมแล้ว · ให้ผู้เล่นสแกน QR หรือเปิด play.html แล้วใส่รหัสนี้"});
+  peer.on("connection",conn=>{
+    conn.on("data",m=>onMsg(conn,m));
+    conn.on("close",()=>{for(const p of players.values())if(p.conn===conn){p.conn=null}render()});
+  });
+  peer.on("disconnected",()=>{$("net").textContent="หลุดจากเซิร์ฟเวอร์จับคู่ กำลังต่อใหม่…";try{peer.reconnect()}catch(e){}});
+  peer.on("error",e=>{
+    if(e.type==="unavailable-id"){ // the old host tab may still hold this code for a few seconds
+      peer.destroy();
+      if(++tries>4){code=newCode();tries=0}
+      $("net").textContent="รหัสห้องยังถูกใช้อยู่ กำลังลองใหม่…";setTimeout(open,3000);
+    }else if(e.type==="network"||e.type==="server-error"||e.type==="socket-error"){$("net").textContent="เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช"}
+  });
+};
+const onMsg=(conn,m)=>{
+  if(!m||typeof m!=="object")return;
+  if(m.t==="hello"){
+    const id=String(m.id||"").slice(0,40),name=String(m.name||"").trim().slice(0,24);
+    if(!id||!name)return;
+    let p=players.get(id);
+    if(!p){p={id,name,score:0,conn};players.set(id,p)}
+    if(p.conn&&p.conn!==conn)try{p.conn.close()}catch(e){}
+    p.conn=conn;p.name=name;conn.pid=id;save();render();sendTo(p);return;
+  }
+  const p=players.get(conn.pid);if(!p||m.qid!==g.qid)return; // stale question or unknown sender
+  if(m.t==="buzz"&&cfg.style==="buzz"&&g.phase==="open"&&!g.out.has(p.id)){
+    g.buzzer=p.id;g.phase="locked";sfx.buzz();render();broadcast();
+  }else if(m.t==="pick"&&Number.isInteger(m.i)&&m.i>=0&&m.i<4){
+    if(cfg.style==="all"&&g.phase==="open"&&!(p.id in g.picks)){
+      g.picks[p.id]={i:m.i,left:g.left};render();sendTo(p);
+      if([...players.values()].filter(x=>x.conn).every(x=>x.id in g.picks))reveal();
+    }else if(cfg.style==="buzz"&&g.phase==="locked"&&g.buzzer===p.id){judge(g.deck[g.i].o[m.i].ok,m.i)}
+  }
+};
+const rankOf=id=>[...players.values()].sort((a,b)=>b.score-a.score).findIndex(p=>p.id===id)+1;
+const stateFor=p=>{
+  const q=g.deck[g.i],base={t:"st",phase:g.phase,style:cfg.style,qid:g.qid,you:{name:p.name,score:p.score,rank:rankOf(p.id),of:players.size}};
+  if(!q||g.phase==="lobby"||g.phase==="end")return base;
+  const mine=g.picks[p.id];
+  return {...base,num:g.i+1,tag:q.tag||CATNAME[q.c],p:q.p,big:!!q.big,ask:q.ask,opts:q.o.map(o=>o.t),left:Math.round(g.left),
+    canBuzz:cfg.style==="buzz"&&g.phase==="open"&&!g.out.has(p.id),
+    canPick:(cfg.style==="all"&&g.phase==="open"&&!mine)||(cfg.style==="buzz"&&g.phase==="locked"&&g.buzzer===p.id),
+    buzzer:g.buzzer?players.get(g.buzzer)?.name||"":null,me:g.buzzer===p.id,out:g.out.has(p.id),picked:mine?mine.i:null,
+    ...(g.phase==="reveal"?{correct:q.o.findIndex(o=>o.ok),n:q.n,gain:g.gain?.[p.id]??0}:{})};
+};
+const sendTo=p=>{if(p.conn&&p.conn.open)try{p.conn.send(stateFor(p))}catch(e){}};
+const broadcast=()=>{for(const p of players.values())sendTo(p)};
+
+/* ---------- game ---------- */
+const stop=()=>{if(tick){clearInterval(tick);tick=null}};
+const setBar=()=>{const f=cfg.style==="all"&&g.phase==="open"?Math.max(0,g.left/LIMIT):g.phase==="open"||g.phase==="locked"?1:0;$("bar").style.transform=`scaleX(${f})`;$("timer").classList.toggle("low",cfg.style==="all"&&f<.3)};
+const nextQ=()=>{
+  stop();
+  if(g.i+1>=g.deck.length){g.deck=build(cfg.cat,cfg.ser,cfg.spoil);g.i=-1}
+  g.i++;g.qid++;g.phase="open";g.buzzer=null;g.out=new Set();g.picks={};g.gain={};g.result=null;g.left=LIMIT;g.t0=Date.now();
+  if(cfg.style==="all"){let last=-1;tick=setInterval(()=>{g.left=Math.max(0,LIMIT-(Date.now()-g.t0)/1000);setBar();const s=Math.ceil(g.left);if(s!==last){last=s;if(s<=5&&s>0)beep(520,.08,"sine",.1)}if(g.left<=0)reveal()},100)}
+  render();broadcast();
+};
+const judge=(ok,pickIdx)=>{
+  if(g.phase!=="locked")return;
+  const p=players.get(g.buzzer);
+  if(ok){p.score+=100;g.gain={[p.id]:100};g.result={ok:true,name:p.name,pick:pickIdx};sfx.ok();g.phase="reveal";stop()}
+  else{
+    p.score-=50;g.out.add(p.id);g.result={ok:false,name:p.name,pick:pickIdx};sfx.no();g.buzzer=null;
+    g.phase=[...players.values()].some(x=>x.conn&&!g.out.has(x.id))?"open":"reveal";
+  }
+  save();render();broadcast();
+};
+const reveal=()=>{
+  if(g.phase!=="open"&&g.phase!=="locked")return;
+  stop();const q=g.deck[g.i];
+  if(cfg.style==="all")for(const [id,pk] of Object.entries(g.picks)){const p=players.get(id);if(p&&q.o[pk.i].ok){const gain=100+Math.round(pk.left)*5;p.score+=gain;g.gain[id]=gain}}
+  g.phase="reveal";save();render();broadcast();
+};
+const endGame=()=>{stop();g.phase="end";render();broadcast()};
+
+/* ---------- render ---------- */
+const render=()=>{
+  const q=g.deck[g.i];
+  $("sers").innerHTML=`<label for="ser">เรื่อง</label><select id="ser" class="chip sel"><option value="all">ทุกเรื่อง</option>${SER.map(k=>`<option value="${k}"${cfg.ser===k?" selected":""}>${esc(TT[k][0])}</option>`).join("")}</select><button class="chip" data-spoil aria-pressed="${cfg.spoil}">${cfg.spoil?"รวมภาคล่าสุด":"ไม่เอาภาคล่าสุด"}</button>`;
+  $("cats").hidden=cfg.ser!=="all";
+  $("cats").innerHTML="<span>หมวด</span>"+CATS.map(([k,l])=>`<button class="chip" data-cat="${k}" aria-pressed="${cfg.cat===k}">${l}</button>`).join("");
+  $("styles").innerHTML="<span>วิธีตอบ</span>"+[["buzz","กดกระดิ่งแย่งตอบ"],["all","ทุกคนตอบพร้อมกัน"]].map(([k,l])=>`<button class="chip" data-style="${k}" aria-pressed="${cfg.style===k}">${l}</button>`).join("");
+  const list=[...players.values()].sort((a,b)=>b.score-a.score);
+  $("pc").textContent=`(${list.filter(p=>p.conn).length}/${list.length})`;
+  $("board").innerHTML=list.length?list.map(p=>{
+    const mk=g.phase==="lobby"||!q?"":cfg.style==="all"?(p.id in g.picks?(g.phase==="reveal"?(q.o[g.picks[p.id].i].ok?"✓":"✗"):"✔︎"):""):g.out.has(p.id)?"✗":g.buzzer===p.id?"🔔":"";
+    return `<li class="${g.buzzer===p.id?"buzz":""}"><span class="dot${p.conn?"":" off"}" title="${p.conn?"ออนไลน์":"หลุด"}"></span><span class="nm">${esc(p.name)}</span><span class="mk">${mk}</span><span class="sc">${p.score}</span><button class="mini" data-adj="${esc(p.id)}" data-d="50" aria-label="เพิ่ม 50 ให้ ${esc(p.name)}">+</button><button class="mini" data-adj="${esc(p.id)}" data-d="-50" aria-label="ลด 50 ของ ${esc(p.name)}">−</button></li>`}).join(""):`<li class="empty">ยังไม่มีผู้เล่น</li>`;
+  setBar();
+  if(g.phase==="lobby"||!q){
+    $("panel").innerHTML=`<span class="tag">รอผู้เล่น</span><div class="bubble"><p class="prompt big">รหัสห้อง ${esc(code)}</p><p class="ask">สแกน QR ด้านข้างด้วยมือถือ ใส่ชื่อ แล้วรอพิธีกรเริ่มเกม</p></div>`;
+    $("opts").innerHTML="";$("status").textContent="";$("status").className="status";
+    $("ctl").innerHTML=`<button class="btn" data-next>เริ่มข้อแรก</button>${players.size?`<button class="btn alt" data-reset>ล้างคะแนน</button>`:""}`;return;
+  }
+  if(g.phase==="end"){
+    $("panel").innerHTML=`<span class="tag">จบเกม</span><div class="end"><h2>ผู้ชนะ</h2><div class="score">${list[0]?esc(list[0].name):"-"}</div><p class="ask">${list.slice(0,3).map((p,i)=>`อันดับ ${i+1}: ${esc(p.name)} (${p.score})`).join(" · ")}</p></div>`;
+    $("opts").innerHTML="";$("status").textContent="";
+    $("ctl").innerHTML=`<button class="btn" data-next>เล่นต่อ</button><button class="btn alt" data-reset>ล้างคะแนนเริ่มใหม่</button>`;return;
+  }
+  $("panel").innerHTML=`<span class="tag">${esc((q.sp?"ภาคล่าสุด · ":"")+(q.tag||CATNAME[q.c]))}</span><span class="qno">ข้อที่ ${g.i+1}</span><div class="bubble"><p class="prompt${q.big?" big":""}">${esc(q.p)}</p><p class="ask">${esc(q.ask)}</p></div>`;
+  const rev=g.phase==="reveal";
+  $("opts").innerHTML=`<div class="answers">${q.o.map((o,j)=>{let c="ans";if(rev)c+=o.ok?" ok":" dim";else if(g.result&&g.result.pick===j&&!g.result.ok)c+=" no";return `<div class="${c}"><span class="k">${j+1}</span><span class="t">${esc(o.t)}</span>${o.e?`<span class="e">${esc(o.e)}</span>`:""}</div>`}).join("")}</div>`;
+  let s="",cls="status";
+  const online=[...players.values()].filter(p=>p.conn).length;
+  if(g.phase==="open")s=cfg.style==="buzz"?(g.result&&!g.result.ok?`${g.result.name} ตอบผิด! คนอื่นกดกระดิ่งได้`:"รอกดกระดิ่ง…"):`ตอบแล้ว ${Object.keys(g.picks).length}/${online} คน`;
+  else if(g.phase==="locked"){s=`🔔 ${players.get(g.buzzer)?.name||""} กดก่อน! เลือกคำตอบในมือถือ หรือให้พิธีกรตัดสิน`;cls+=" buzz"}
+  else if(rev){s=cfg.style==="buzz"?(g.result?.ok?`${g.result.name} ตอบถูก +100!`:"เฉลย: "+q.o.find(o=>o.ok).t):`ตอบถูก ${Object.values(g.picks).filter(pk=>q.o[pk.i].ok).length} คน · ${q.n}`}
+  $("status").textContent=s;$("status").className=cls;
+  $("ctl").innerHTML=g.phase==="locked"?`<button class="btn ok" data-judge="1">ถูก ✓</button><button class="btn" data-judge="0">ผิด ✗</button><button class="btn alt" data-reveal>เฉลยเลย</button>`
+    :g.phase==="open"?`<button class="btn alt" data-reveal>เฉลย</button><button class="btn alt" data-next>ข้ามข้อ</button>`
+    :`<button class="btn" data-next>ข้อต่อไป</button><button class="btn alt" data-end>จบเกม ดูผู้ชนะ</button>`;
+};
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.cat){cfg.cat=b.dataset.cat;g.deck=[];g.i=-1;render()}
+  else if(b.dataset.style){if(g.phase==="open"||g.phase==="locked")return;cfg.style=b.dataset.style;render()}
+  else if(b.hasAttribute("data-spoil")){cfg.spoil=!cfg.spoil;g.deck=[];g.i=-1;render()}
+  else if(b.hasAttribute("data-next"))nextQ();
+  else if(b.hasAttribute("data-reveal"))reveal();
+  else if(b.dataset.judge)judge(b.dataset.judge==="1",null);
+  else if(b.hasAttribute("data-end"))endGame();
+  else if(b.hasAttribute("data-reset")){if(confirm("ล้างคะแนนทุกคนเป็น 0?")){for(const p of players.values())p.score=0;for(const [id,p] of players)if(!p.conn)players.delete(id);save();g.phase="lobby";g.i=-1;g.deck=[];render();broadcast()}}
+  else if(b.dataset.adj){const p=players.get(b.dataset.adj);if(p){p.score+=+b.dataset.d;save();render();broadcast()}}
+});
+document.addEventListener("change",e=>{if(e.target.id==="ser"){cfg.ser=e.target.value;g.deck=[];g.i=-1;render()}});
+document.addEventListener("keydown",e=>{
+  if(e.target.tagName==="SELECT"||e.target.tagName==="BUTTON"||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.key===" "||e.key==="Enter"){if(g.phase==="reveal"||g.phase==="lobby"){nextQ();e.preventDefault()}}
+});
+render();
+if(typeof Peer==="undefined")$("net").textContent="โหลดระบบเชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช";else open();
+window.__host={g,players,cfg}; // for automated tests
+}
+</script>
+</body>
+</html>

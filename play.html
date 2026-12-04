@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ทายอนิเมะ · ผู้เล่น</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;600&family=Noto+Sans+Thai:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap phone">
+  <header>
+    <h1><span class="mark">ทาย</span>อนิเมะ</h1>
+  </header>
+  <div id="app"></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script>
+{
+const PREFIX="animeguess-show-";
+const $=id=>document.getElementById(id);
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let me=store.get("show-me",null);
+if(!me||!me.id){me={id:(crypto.randomUUID?crypto.randomUUID():String(Math.random()).slice(2)+Date.now()),name:""};store.set("show-me",me)}
+let room=(new URLSearchParams(location.search).get("room")||store.get("show-room","")||"").toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,6);
+let peer=null,conn=null,st=null,online=false,retry=null,left=0,lt=null;
+
+const joinForm=()=>{
+  $("app").innerHTML=`<form class="join" id="jf"><label for="rc">รหัสห้อง</label><input id="rc" autocomplete="off" autocapitalize="characters" maxlength="6" required value="${esc(room)}"><label for="nm">ชื่อที่จะโชว์บนจอ</label><input id="nm" maxlength="24" required value="${esc(me.name)}"><button class="btn" type="submit">เข้าร่วม</button><p class="hint" id="jmsg"></p></form>`;
+  $("jf").addEventListener("submit",e=>{
+    e.preventDefault();
+    room=$("rc").value.toUpperCase().replace(/[^A-Z0-9]/g,"");me.name=$("nm").value.trim().slice(0,24);
+    if(!room||!me.name)return;
+    store.set("show-me",me);store.set("show-room",room);
+    history.replaceState(null,"","?room="+room);connect();render();
+  });
+};
+const connect=()=>{
+  clearTimeout(retry);
+  if(!peer||peer.destroyed){
+    peer=new Peer();
+    peer.on("open",dial);
+    peer.on("disconnected",()=>{try{peer.reconnect()}catch(e){}});
+    peer.on("error",e=>{online=false;if(e.type==="peer-unavailable")render("หาห้องนี้ไม่เจอ ตรวจรหัสห้อง หรือรอพิธีกรเปิดห้อง");else{try{peer.destroy()}catch(x){}render("การเชื่อมต่อมีปัญหา กำลังลองใหม่…")}again()});
+  }else if(peer.open)dial();
+};
+const dial=()=>{
+  if(conn)try{conn.close()}catch(e){}
+  conn=peer.connect(PREFIX+room,{reliable:true});
+  conn.on("open",()=>{online=true;conn.send({t:"hello",id:me.id,name:me.name});render()});
+  conn.on("data",m=>{if(m&&m.t==="st"){const nq=!st||st.qid!==m.qid||st.phase!==m.phase;if(m.phase==="reveal"&&nq&&navigator.vibrate)navigator.vibrate(m.picked===m.correct||m.me?[60,40,60]:200);st=m;startTimer();render()}});
+  conn.on("close",()=>{online=false;render();again()});
+};
+const again=()=>{clearTimeout(retry);retry=setTimeout(connect,2000)};
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&me.name&&room&&!online)connect()}); // phones drop the link when they sleep
+const startTimer=()=>{clearInterval(lt);left=st.left||0;if(st.style==="all"&&st.phase==="open"){const t0=Date.now(),s=left;lt=setInterval(()=>{left=Math.max(0,s-(Date.now()-t0)/1000);const b=$("bar");if(b)b.style.transform=`scaleX(${left/20})`;if(left<=0)clearInterval(lt)},200)}};
+const send=m=>{if(conn&&conn.open)try{conn.send(m)}catch(e){}};
+
+const render=(msg)=>{
+  if(!me.name||!room)return joinForm();
+  const head=`<div class="me"><span>${esc(me.name)}${st?.you?` · ${st.you.score} คะแนน · อันดับ ${st.you.rank}/${st.you.of}`:""}</span><span class="conn${online?"":" off"}">${online?"เชื่อมต่อแล้ว":"กำลังเชื่อมต่อ…"} · ห้อง ${esc(room)} <button class="mini" data-leave>เปลี่ยน</button></span></div>`;
+  if(msg||!st||st.phase==="lobby"||!st.p){
+    const body=st?.phase==="end"?`<p class="big-msg">จบเกม! คุณได้อันดับ ${st.you.rank} (${st.you.score} คะแนน)</p>`:`<p class="big-msg">${esc(msg||(online?"รอพิธีกรเริ่มเกม…":"กำลังเข้าห้อง…"))}</p>`;
+    $("app").innerHTML=head+body;return;
+  }
+  const rev=st.phase==="reveal";
+  const q=`<section class="panel" style="min-height:0;padding:48px 14px 22px"><span class="tag">${esc(st.tag||"")}</span><span class="qno">ข้อที่ ${st.num}</span><div class="bubble"><p class="prompt${st.big?" big":""}">${esc(st.p)}</p><p class="ask">${esc(st.ask)}</p></div></section>`;
+  let mid="";
+  if(rev){
+    const ok=st.style==="buzz"?(st.gain>0):st.picked===st.correct;
+    mid=`<p class="big-msg ${ok?"ok":"no"}">${ok?`ถูกต้อง! +${st.gain}`:st.picked==null&&st.style==="all"?"ไม่ได้ตอบ":st.style==="buzz"&&!st.out?"เฉลยแล้ว":"ผิดจ้า"}</p><p class="ask" style="text-align:center">${esc(st.n||"")}</p>`;
+  }else if(st.style==="buzz"&&!st.canPick){
+    const lbl=st.out?"ตอบผิดแล้ว รอข้อต่อไป":st.phase==="locked"?`${esc(st.buzzer)} กดก่อน!`:"กด!";
+    mid=`<button class="bell" data-buzz ${st.canBuzz?"":"disabled"}>${lbl}</button>`;
+  }else if(st.style==="buzz"&&st.canPick){mid=`<p class="big-msg ok">คุณกดก่อน! เลือกคำตอบเลย</p>`}
+  else if(st.style==="all"&&st.phase==="open")mid=`<div class="timer"><i id="bar" style="transform:scaleX(${left/20})"></i></div>`;
+  const showOpts=st.canPick||rev||st.style==="all";
+  const opts=showOpts?`<div class="answers">${st.opts.map((t,j)=>{let c="ans";if(rev)c+=j===st.correct?" ok":j===st.picked?" no":" dim";else if(st.picked===j)c+=" ok";else if(st.picked!=null)c+=" dim";return `<button class="${c}" data-pick="${j}" ${st.canPick?"":"disabled"}><span class="k">${j+1}</span><span class="t">${esc(t)}</span></button>`}).join("")}</div>`:"";
+  const wait=st.style==="all"&&st.picked!=null&&!rev?`<p class="big-msg">ส่งคำตอบแล้ว รอเฉลย…</p>`:"";
+  $("app").innerHTML=head+q+mid+opts+wait;
+};
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b||b.disabled)return;
+  if(b.hasAttribute("data-buzz")){if(navigator.vibrate)navigator.vibrate(80);send({t:"buzz",qid:st.qid});b.disabled=true;b.textContent="ส่งแล้ว!"}
+  else if(b.dataset.pick!==undefined){const i=+b.dataset.pick;send({t:"pick",qid:st.qid,i});st={...st,picked:i,canPick:false};render()}
+  else if(b.hasAttribute("data-leave")){if(conn)try{conn.close()}catch(e){}clearTimeout(retry);if(peer)peer.destroy();peer=null;st=null;online=false;room="";store.set("show-room","");joinForm()}
+});
+// Taps register on pointerdown for the bell so the first touch wins, not the release.
+document.addEventListener("pointerdown",e=>{const b=e.target.closest("[data-buzz]");if(b&&!b.disabled){e.preventDefault();b.click()}});
+render();
+if(typeof Peer==="undefined")$("app").innerHTML=`<p class="big-msg">โหลดระบบเชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช</p>`;
+else if(me.name&&room)connect();
+window.__play={get st(){return st},get online(){return online}}; // for automated tests
+}
+</script>
+</body>
+</html>

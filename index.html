@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ทายอนิเมะ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;600&family=Noto+Sans+Thai:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span class="mark">ทาย</span>อนิเมะ</h1>
+    <div class="stats" id="stats"></div>
+  </header>
+  <p class="nav"><span>เล่นคนเดียว</span><a href="host.html">โหมดรายการ (จอพิธีกร)</a><a href="play.html">เข้าร่วมเป็นผู้เล่น</a></p>
+  <div class="opts">
+    <div class="grp" id="sers"></div>
+    <div class="grp" id="cats"><span>หมวด</span></div>
+    <div class="grp" id="modes"><span>โหมด</span></div>
+  </div>
+  <div class="timer" id="timer"><i id="bar"></i></div>
+  <section class="panel" id="panel" aria-live="polite"></section>
+  <div id="below"></div>
+  <p class="credit">คำถามเป็นเกร็ดความรู้จากอนิเมะดัง เขียนใหม่เป็นภาษาไทย ชื่อเรื่องและตัวละครเป็นของเจ้าของลิขสิทธิ์แต่ละราย</p>
+</div>
+<script src="questions.js"></script>
+<script>
+{
+let spoil=true;
+const MODES=[["10","10 ข้อ"],["20","20 ข้อ"],["life","เอาตัวรอด"],["inf","ไม่จำกัด (Infinite)"]];
+const LIMIT=20,LIFE={fifty:2,hint:2};
+const $=id=>document.getElementById(id);
+let best=0;try{best=+localStorage.getItem("animequiz-best")||0}catch(e){}
+let st,tick=null;
+const newGame=(cat,mode,ser)=>{
+  ser=ser||"all";
+  const deck=build(cat,ser,spoil);
+  const total=mode==="life"||mode==="inf"?deck.length:Math.min(+mode,deck.length);
+  st={cat,mode,ser,deck:deck.slice(0,total),i:0,score:0,streak:0,bestStreak:0,right:0,answered:0,lives:3,picked:null,left:LIMIT,done:false,missed:[],gain:0,ll:{...LIFE},gone:[],hint:""};
+  showQ();
+};
+const isLast=()=>st.mode==="inf"?false:st.mode==="life"?(st.lives<=0||st.i+1>=st.deck.length):st.i+1>=st.deck.length;
+const qnum=()=>st.answered+(st.picked===null?1:0);
+const stats=()=>{
+  const total=st.mode==="life"||st.mode==="inf"?"":"/"+st.deck.length;
+  const items=[["ข้อ",st.done?"จบ":qnum()+total],["คะแนน",st.score.toLocaleString("th-TH")],["สตรีค",st.streak+(st.streak>=3?" ไฟลุก":""),st.streak>=3]];
+  if(st.mode==="life")items.push(["หัวใจ","♥".repeat(Math.max(0,st.lives))+"♡".repeat(3-Math.max(0,st.lives)),true]);
+  if(st.mode==="inf")items.push(["ถูก",st.right+"/"+st.answered]);
+  items.push(["สถิติ",Math.max(best,st.score).toLocaleString("th-TH")]);
+  $("stats").innerHTML=items.map(([l,v,h])=>`<div class="st${h?" hot":""}"><small>${l}</small><b>${esc(v)}</b></div>`).join("");
+};
+const chips=()=>{
+  const sel=`<label for="ser">เรื่อง</label><select id="ser" class="chip sel"><option value="all"${st.ser==="all"?" selected":""}>ทุกเรื่อง</option>${SER.map(k=>`<option value="${k}"${st.ser===k?" selected":""}>${TT[k][0]} (${serQs(k,spoil).length} ข้อ)</option>`).join("")}</select>`;
+  $("sers").innerHTML=sel+`<button class="chip" data-spoil aria-pressed="${spoil}">${spoil?"รวมภาคล่าสุด (มีสปอยล์)":"ไม่เอาภาคล่าสุด"}</button>`;
+  $("cats").hidden=st.ser!=="all";
+  $("cats").innerHTML="<span>หมวด</span>"+CATS.map(([k,l])=>`<button class="chip" data-cat="${k}" aria-pressed="${st.cat===k}">${l}</button>`).join("");
+  $("modes").innerHTML="<span>โหมด</span>"+MODES.map(([k,l])=>`<button class="chip" data-mode="${k}" aria-pressed="${st.mode===k}">${l}</button>`).join("");
+};
+const setBar=()=>{const f=Math.max(0,st.left/LIMIT);$("bar").style.transform=`scaleX(${f})`;$("timer").classList.toggle("low",f<.3)};
+const stop=()=>{if(tick){clearInterval(tick);tick=null}};
+const run=()=>{stop();const t0=Date.now(),start=st.left;tick=setInterval(()=>{st.left=Math.max(0,start-(Date.now()-t0)/1000);setBar();if(st.left<=0)pick(-1)},100)};
+const showQ=()=>{
+  chips();stats();
+  const q=st.deck[st.i];
+  $("panel").innerHTML=`<span class="tag">${esc((q.sp?"ภาคล่าสุด · ":"")+(q.tag||CATNAME[q.c]))}</span><span class="qno">ข้อที่ ${qnum()}</span><div class="bubble"><p class="prompt${q.big?" big":""}">${esc(q.p)}</p><p class="ask">${esc(q.ask)}</p><p class="hintbox" id="hint"${st.hint?"":" hidden"}>${esc(st.hint)}</p></div>`;
+  renderBelow();setBar();
+  if(st.picked===null)run();
+};
+const renderBelow=()=>{
+  const q=st.deck[st.i],ans=st.picked!==null;
+  const btns=q.o.map((o,j)=>{let cls="ans";if(ans){if(o.ok)cls+=" ok";else if(j===st.picked)cls+=" no";else cls+=" dim"}else if(st.gone.includes(j))cls+=" gone";return `<button class="${cls}" data-pick="${j}" ${ans||st.gone.includes(j)?"disabled":""}><span class="k">${j+1}</span><span class="t">${esc(o.t)}</span>${o.e?`<span class="e">${esc(o.e)}</span>`:""}</button>`}).join("");
+  const quit=st.mode==="inf"?`<button class="btn alt" data-quit>จบเกม</button>`:"";
+  let foot;
+  if(!ans){
+    const life=`<span class="life"><button class="lf" data-fifty ${st.ll.fifty&&!st.gone.length?"":"disabled"}>50:50 (${st.ll.fifty})</button><button class="lf" data-hint ${st.ll.hint&&!st.hint?"":"disabled"}>คำใบ้ (${st.ll.hint})</button></span>`;
+    foot=`${life}<span class="hint">กดปุ่ม 1–4 บนคีย์บอร์ดเพื่อตอบ · เวลาข้อละ ${LIMIT} วินาที</span><span class="acts">${quit}<button class="btn alt" data-skip>ข้าม</button></span>`;
+  }else{
+    const ok=st.picked>=0&&q.o[st.picked].ok;
+    const msg=ok?`ถูกต้อง! +${st.gain}`:st.picked===-1?"หมดเวลา!":st.picked===-2?"ข้ามข้อนี้":"ผิดจ้า!";
+    foot=`<div class="fb ${ok?"ok":"no"}">${msg}<small>${esc(q.n)}</small></div><span class="acts">${quit}<button class="btn" data-next>${isLast()?"ดูผลคะแนน":"ข้อต่อไป"}</button></span>`;
+  }
+  $("below").innerHTML=`<div class="answers">${btns}</div><div class="foot">${foot}</div>`;
+  if(ans)$("below").querySelector("[data-next]").focus({preventScroll:true});
+};
+const fifty=()=>{
+  if(!st.ll.fifty||st.gone.length||st.picked!==null)return;
+  const q=st.deck[st.i];
+  st.gone=shuf(q.o.map((o,j)=>j).filter(j=>!q.o[j].ok)).slice(0,2);st.ll.fifty--;renderBelow();
+};
+const hint=()=>{
+  if(!st.ll.hint||st.hint||st.picked!==null)return;
+  st.hint="คำใบ้: "+hintFor(st.deck[st.i]);st.ll.hint--;
+  const h=$("hint");h.textContent=st.hint;h.hidden=false;renderBelow();
+};
+const pick=j=>{
+  if(st.picked!==null||st.done||st.gone.includes(j))return;
+  stop();st.picked=j;st.answered++;const q=st.deck[st.i];
+  const ok=j>=0&&q.o[j].ok;
+  if(ok){st.streak++;st.right++;st.bestStreak=Math.max(st.bestStreak,st.streak);st.gain=100+Math.round(st.left)*5+Math.min(st.streak-1,5)*20;st.score+=st.gain}
+  else{st.streak=0;st.gain=0;if(st.mode==="life")st.lives--;st.missed.push({p:q.p,a:q.o.find(o=>o.ok).t})}
+  if(st.score>best){best=st.score;try{localStorage.setItem("animequiz-best",best)}catch(e){}}
+  stats();renderBelow();
+  if(ok)$("panel").insertAdjacentHTML("beforeend",`<span class="pop">+${st.gain}</span>`);
+};
+const next=()=>{
+  if(isLast()){finish();return}
+  if(st.mode==="inf"&&st.i+1>=st.deck.length){
+    let more=build(st.cat,st.ser,spoil);
+    if(more.length>1&&more[0].p===st.deck[st.i].p)more.push(more.shift());
+    st.deck=st.deck.slice(st.i).concat(more);st.i=0;
+  }
+  st.i++;st.picked=null;st.left=LIMIT;st.gone=[];st.hint="";showQ();
+};
+const finish=()=>{
+  stop();st.done=true;stats();$("bar").style.transform="scaleX(0)";
+  const n=Math.max(st.answered,1),pct=Math.round(st.right/n*100);
+  const rank=st.answered===0?"ยังไม่ได้ตอบสักข้อ":pct>=90?"เซียนอนิเมะตัวจริง":pct>=70?"โอตาคุระดับกลาง":pct>=40?"สายดูชิลๆ":"มือใหม่หัดดู";
+  const sub=st.ser!=="all"?`<p class="ask">เรื่อง ${esc(TT[st.ser][0])}${st.mode==="inf"?" · โหมดไม่จำกัด":""}</p>`:st.mode==="inf"?`<p class="ask">โหมดไม่จำกัด</p>`:"";
+  $("panel").innerHTML=`<span class="tag">จบเกม</span><div class="end"><h2>${rank}</h2>${sub}<div class="score">${st.score.toLocaleString("th-TH")}</div><div class="grid3"><div><b>${st.right}/${st.answered}</b><small>ตอบถูก</small></div><div><b>${st.answered?pct:0}%</b><small>ความแม่น</small></div><div><b>${st.bestStreak}</b><small>สตรีคสูงสุด</small></div></div></div>`;
+  const rv=st.missed.length?`<div class="review"><h3>ข้อที่พลาด</h3><ol>${[...new Map(st.missed.map(m=>[m.p,m])).values()].map(m=>`<li>${esc(m.p)}<br><span>คำตอบ:</span> <b>${esc(m.a)}</b></li>`).join("")}</ol></div>`:st.answered?`<div class="review"><h3>ไม่พลาดเลยสักข้อ!</h3></div>`:"";
+  $("below").innerHTML=`<div class="foot"><span class="fb">คะแนนสูงสุดของคุณ: ${best.toLocaleString("th-TH")}</span><button class="btn" data-again>เล่นอีกรอบ</button></div>${rv}`;
+  $("below").querySelector("[data-again]").focus({preventScroll:true});
+};
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.cat)newGame(b.dataset.cat,st.mode,st.ser);
+  else if(b.dataset.mode)newGame(st.cat,b.dataset.mode,st.ser);
+  else if(b.dataset.pick!==undefined)pick(+b.dataset.pick);
+  else if(b.hasAttribute("data-skip"))pick(-2);
+  else if(b.hasAttribute("data-fifty"))fifty();
+  else if(b.hasAttribute("data-hint"))hint();
+  else if(b.hasAttribute("data-next"))next();
+  else if(b.hasAttribute("data-quit"))finish();
+  else if(b.hasAttribute("data-spoil")){spoil=!spoil;newGame(st.cat,st.mode,st.ser)}
+  else if(b.hasAttribute("data-again"))newGame(st.cat,st.mode,st.ser);
+});
+document.addEventListener("change",e=>{if(e.target.id==="ser")newGame(st.cat,st.mode,e.target.value)});
+document.addEventListener("keydown",e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey||e.target.tagName==="SELECT")return;
+  if(!st.done&&st.picked===null&&/^[1-4]$/.test(e.key)){pick(+e.key-1);e.preventDefault()}
+});
+newGame("all","10","all");
+}
+</script>
+</body>
+</html>
