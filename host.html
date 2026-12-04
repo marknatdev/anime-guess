@@ -35,6 +35,7 @@
         <p class="url" id="net">กำลังเปิดห้อง…</p>
         <div class="qr" id="qr"></div>
         <p class="url" id="url"></p>
+        <button class="btn alt" data-newcode style="font-size:15px;padding:8px 14px;min-height:40px">รหัสใหม่</button>
       </div>
       <div class="card">
         <h3>ผู้เล่น <span id="pc"></span></h3>
@@ -82,10 +83,9 @@ const open=()=>{
   });
   peer.on("disconnected",()=>{$("net").textContent="หลุดจากเซิร์ฟเวอร์จับคู่ กำลังต่อใหม่…";try{peer.reconnect()}catch(e){}});
   peer.on("error",e=>{
-    if(e.type==="unavailable-id"){ // the old host tab may still hold this code for a few seconds
+    if(e.type==="unavailable-id"){ // the old host tab may hold this code for a while; keep it so phones can rejoin
       peer.destroy();
-      if(++tries>4){code=newCode();tries=0}
-      $("net").textContent="รหัสห้องยังถูกใช้อยู่ กำลังลองใหม่…";setTimeout(open,3000);
+      $("net").textContent=`รอรหัสห้องว่าง (ครั้งที่ ${++tries})… ถ้านานเกินไปกด "รหัสใหม่" แล้วให้ผู้เล่นสแกนใหม่`;setTimeout(open,3000);
     }else if(e.type==="network"||e.type==="server-error"||e.type==="socket-error"){$("net").textContent="เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช"}
   });
 };
@@ -197,6 +197,7 @@ document.addEventListener("click",e=>{
   else if(b.dataset.judge)judge(b.dataset.judge==="1",null);
   else if(b.hasAttribute("data-end"))endGame();
   else if(b.hasAttribute("data-reset")){if(confirm("ล้างคะแนนทุกคนเป็น 0?")){for(const p of players.values())p.score=0;for(const [id,p] of players)if(!p.conn)players.delete(id);save();g.phase="lobby";g.i=-1;g.deck=[];render();broadcast()}}
+  else if(b.hasAttribute("data-newcode")){if(confirm("เปลี่ยนรหัสห้อง? ผู้เล่นทุกคนต้องสแกน QR ใหม่")){try{peer.destroy()}catch(x){}code=newCode();tries=0;open()}}
   else if(b.dataset.adj){const p=players.get(b.dataset.adj);if(p){p.score+=+b.dataset.d;save();render();broadcast()}}
 });
 document.addEventListener("change",e=>{if(e.target.id==="ser"){cfg.ser=e.target.value;g.deck=[];g.i=-1;render()}});

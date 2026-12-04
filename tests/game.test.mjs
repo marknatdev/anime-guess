@@ -60,7 +60,7 @@ test("solo game: answer, 50:50 and hint", async () => {
 
 const startShow = async () => {
   const host = await page();
-  await host.addInitScript(() => localStorage.clear());
+  await host.addInitScript(() => { if (!sessionStorage.wiped) { localStorage.clear(); sessionStorage.wiped = 1; } });
   await host.goto(BASE + "/host.html");
   await host.waitForFunction(() => /พร้อม/.test(document.getElementById("net").textContent), null, {timeout: 20000});
   const code = await host.locator("#code").innerText();
@@ -120,5 +120,22 @@ test("show mode: everyone answers, no answer key leaks before reveal", async () 
   await a.reload();
   await a.waitForFunction(() => window.__play.online && window.__play.st, null, {timeout: 20000});
   assert.equal(await host.evaluate(() => window.__host.players.size), 2);
+  for (const p of [host, a, b]) assert.deepEqual(p.errors, []);
+});
+
+test("show mode: host refresh keeps the room code, players and scores", async () => {
+  const {host, a, b} = await startShow();
+  await host.click("[data-next]");
+  await a.waitForSelector("[data-buzz]:not([disabled])");
+  await a.click("[data-buzz]");
+  await host.waitForFunction(() => window.__host.g.phase === "locked");
+  await host.click('[data-judge="1"]');
+  const code = await host.locator("#code").innerText();
+  await host.reload();
+  await host.waitForFunction(() => /พร้อม/.test(document.getElementById("net").textContent), null, {timeout: 60000});
+  assert.equal(await host.locator("#code").innerText(), code, "same room code after refresh");
+  await host.waitForFunction(() => [...window.__host.players.values()].filter(p => p.conn).length === 2, null, {timeout: 30000});
+  const scores = await host.evaluate(() => Object.fromEntries([...window.__host.players.values()].map(p => [p.name, p.score])));
+  assert.deepEqual(scores, {"อาย": 100, "บี": 0});
   for (const p of [host, a, b]) assert.deepEqual(p.errors, []);
 });
