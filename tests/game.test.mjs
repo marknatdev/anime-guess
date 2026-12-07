@@ -1,5 +1,5 @@
 // End-to-end checks. Run: npm test   (BASE=https://... npm test to hit the live site)
-// Show-mode tests use PeerJS's public broker, so they need internet.
+// Needs the local Supabase stack (npx supabase start). Show-mode tests use PeerJS's public broker, so they need internet.
 import {test, before, after} from "node:test";
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
@@ -28,16 +28,20 @@ const page = async () => {
   return p;
 };
 
-test("question data is well formed", () => {
-  for (const [k, rows] of Object.entries(data.A)) {
-    assert.ok(data.TT[k], "title for " + k);
+test("question data is well formed", async () => {
+  // In Node questions.js points at the local stack.
+  const r = await fetch(data.DB.url + "/rest/v1/rpc/solo_deck", {method: "POST", headers: {apikey: data.DB.key, "content-type": "application/json"}, body: "{}"});
+  assert.equal(r.status, 200);
+  const d = data.setData(await r.json());
+  for (const [k, rows] of Object.entries(d.A)) {
+    assert.ok(d.TT[k], "title for " + k);
     rows.forEach((r, i) => {
       assert.equal(r[2].length, 3, `${k}#${i} needs 3 distractors`);
       assert.ok(!r[2].includes(r[1]), `${k}#${i} answer repeated in distractors`);
       assert.equal(new Set(r[2]).size, 3, `${k}#${i} duplicate distractor`);
     });
   }
-  for (const k of Object.keys(data.EM)) assert.ok(data.TT[k], "emoji title " + k);
+  for (const k of Object.keys(d.EM)) assert.ok(d.TT[k], "emoji title " + k);
   const deck = data.build("all", "all", true);
   assert.ok(deck.length > 800);
   for (const q of deck) assert.equal(q.o.filter(o => o.ok).length, 1, "exactly one right option: " + q.p);
@@ -69,6 +73,22 @@ test("solo game: settings, start button, answer, 50:50 and hint", async () => {
   await p.click('[data-set="cat"][data-v="e"]');
   await p.click("[data-start]");
   assert.equal(await p.locator(".tag").innerText(), "ทายจากอีโมจิ");
+  assert.deepEqual(p.errors, []);
+});
+
+test("solo game falls back to the cached deck when the database is down", async () => {
+  const p = await page();
+  await p.route("**/rest/v1/rpc/solo_deck", r => r.abort());
+  await p.goto(BASE + "/index.html");
+  await p.waitForSelector("text=โหลดคำถามไม่ได้");
+  assert.equal(await p.locator("[data-start]").count(), 0, "no start button without a deck");
+  await p.unroute("**/rest/v1/rpc/solo_deck");
+  await p.reload();
+  await p.waitForSelector("[data-start]"); // loads and caches the deck
+  await p.route("**/rest/v1/rpc/solo_deck", r => r.abort());
+  await p.reload();
+  await p.click("[data-start]");
+  assert.equal(await p.locator(".ans").count(), 4, "plays from the snapshot");
   assert.deepEqual(p.errors, []);
 });
 

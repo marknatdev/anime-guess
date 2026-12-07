@@ -1,11 +1,20 @@
 # ทายอนิเมะ (anime guess)
 
-Static site on GitHub Pages: solo quiz (`index.html`), show mode host screen (`host.html`) and player phone screen (`play.html`).
+Static site on GitHub Pages with a Supabase backend: solo quiz (`index.html`), show mode host screen (`host.html`) and player phone screen (`play.html`). Terms: `CONTEXT.md`. Decisions: `docs/adr/`.
 
-- `questions.js` — all question data plus shared deck helpers (`build`, `serQs`, `hintFor`). Loaded by index/host as a classic script and by tests via `require`.
-- Show mode uses PeerJS (free cloud broker, STUN only) from jsDelivr. The host page is the only authority: it decides buzz order by arrival, scores, and never sends the correct index to phones before reveal.
-- Data rows: `A[series] = [question, answer, [3 distractors], spoilerFlag?]`. Keep distractors distinct and different from the answer (the test checks this).
+- `questions.js` builds decks (`build`, `serQs`, `hintFor`). Call `loadDeck()` first: it fetches the built-in deck from the `solo_deck()` RPC and caches it in localStorage as a fallback. Uses the local Supabase on localhost and in Node, production elsewhere (production URL/key are placeholders until the project exists).
+- Built-in questions live in `supabase/migrations/` (tables mirror the old data shape). Change them with a new migration; table checks enforce three distinct distractors different from the answer.
+- Show mode still uses PeerJS (free cloud broker, STUN only) until milestone M2 moves it to Supabase. The host page is the authority and never sends the correct index to phones before reveal.
+
+Roadmap (one milestone at a time, tests green before the next): M1 built-in deck in DB (done), M2 show mode on Supabase with buzzer-only phones, M3 question-set editor with Google login, M4 teams and steal rules, M5 host controls from a phone and the big screen only displays, M6 picture/music round using links.
 
 Commands:
-- `npm run serve` — local server on http://localhost:5177
-- `npm test` — data checks + Playwright E2E (uses installed Chrome; needs internet for the PeerJS broker). `BASE=https://marknatdev.github.io/anime-guess npm test` runs against the live site.
+- `npx supabase start -x studio,imgproxy,vector,logflare,edge-runtime,storage-api,postgres-meta,mailpit,supavisor`: local Supabase in Docker (applies migrations)
+- `npm run serve`: local server on http://localhost:5177
+- `npm test`: deck checks and Playwright E2E (needs local Supabase, uses installed Chrome, needs internet for the PeerJS broker)
+- `npm run test:db`: pgTAP tests in `supabase/tests/`
+- `npx supabase db reset`: re-apply all migrations locally
+
+Rules:
+- Don't push to main (which deploys) before the production Supabase project exists and `questions.js` has its URL and publishable key.
+- Tests never touch the production database.

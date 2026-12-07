@@ -32,7 +32,6 @@ const HEARTS=[[1,"1 ดวง"],[3,"3 ดวง"],[5,"5 ดวง"]];
 const $=id=>document.getElementById(id);
 const DEF={cat:"all",mode:"10",ser:"all",spoil:true,time:20,life:2,hearts:3};
 let cfg={...DEF};try{cfg={...DEF,...JSON.parse(localStorage.getItem("animequiz-cfg")||"{}")}}catch(e){}
-if(cfg.ser!=="all"&&!SER.includes(cfg.ser))cfg.ser="all";
 const saveCfg=()=>{try{localStorage.setItem("animequiz-cfg",JSON.stringify(cfg))}catch(e){}};
 let best=0;try{best=+localStorage.getItem("animequiz-best")||0}catch(e){}
 let st=null,tick=null;
@@ -149,7 +148,8 @@ document.addEventListener("keydown",e=>{
   if(e.ctrlKey||e.metaKey||e.altKey||e.target.tagName==="SELECT")return;
   if(st&&!st.done&&st.picked===null&&/^[1-4]$/.test(e.key)){pick(+e.key-1);e.preventDefault()}
 });
-setup();
+$("panel").innerHTML=`<div class="bubble"><p class="ask">กำลังโหลดคำถาม…</p></div>`;
+loadDeck().then(()=>{if(cfg.ser!=="all"&&!SER.includes(cfg.ser))cfg.ser="all";setup()},()=>{$("panel").innerHTML=`<div class="bubble"><p class="ask">โหลดคำถามไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่</p></div>`;$("below").innerHTML=`<div class="foot" style="justify-content:center"><button class="btn" onclick="location.reload()">ลองใหม่</button></div>`});
 }
 </script>
 </body>
