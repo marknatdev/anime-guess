@@ -13,7 +13,7 @@
 <div class="wrap" style="max-width:1280px">
   <header>
     <h1><span class="mark">ทาย</span>อนิเมะ <small style="font-size:.5em">ควบคุมเกม</small></h1>
-    <p class="nav"><a href="index.html">เล่นคนเดียว</a><a href="sets.html">ชุดคำถาม</a></p>
+    <p class="nav"><a href="./">หน้าแรก</a><a href="solo.html">เล่นคนเดียว</a><a href="sets.html">ชุดคำถาม</a></p>
   </header>
   <div class="opts" id="setup"></div>
   <div class="show">
@@ -51,7 +51,7 @@
 // (screen.html), which displays and plays the sounds. The room and its rules live in Supabase (docs/adr/0002).
 const $=id=>document.getElementById(id);
 const store={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const DEF={src:"builtin",shuffle:false,cat:"all",ser:"all",spoil:true,count:10,pts:100,pen:50,teams:0,steal:"open",names:["","","",""]};
+const DEF={src:"builtin",shuffle:false,cat:"all",ser:"all",spoil:true,lv:0,count:10,pts:100,pen:50,teams:0,steal:"open",names:["","","",""]};
 const cfg={...DEF,...store.get("show-cfg",{})};
 let c=null,me=null,mysets=[],code=null,room=null,st=null,online=[],deck=[],di=-1,cd=0,tick=null,shownKey=null;
 
@@ -103,8 +103,8 @@ const fromSet=async id=>{
 const fail=t=>{$("status").textContent=t;$("status").className="status"};
 const startGame=async()=>{ // 3-2-1 countdown (the big screen counts along), then question 1
   stop();di=-1;
-  try{deck=useSet()?await fromSet(cfg.src):build(cfg.cat,cfg.ser,cfg.spoil)}catch(e){return fail("โหลดชุดคำถามไม่ได้ ลองอีกครั้ง")}
-  if(!deck.length)return fail("ชุดนี้ยังไม่มีคำถาม");
+  try{deck=useSet()?await fromSet(cfg.src):build(cfg.cat,cfg.ser,cfg.spoil,cfg.lv,cfg.count||10)}catch(e){return fail("โหลดชุดคำถามไม่ได้ ลองอีกครั้ง")}
+  if(!deck.length)return fail(useSet()?"ชุดนี้ยังไม่มีคำถาม":"ไม่มีคำถามระดับนี้ในเรื่องที่เลือก");
   await act("start_game",{p_pts:cfg.pts,p_pen:cfg.pen,p_count:useSet()?deck.length:cfg.count});
   cd=3;render();
   tick=setInterval(()=>{if(--cd<=0){stop();nextQ()}else render()},1000);
@@ -114,7 +114,7 @@ const nextQ=async()=>{
   if(useSet()){
     if(!deck.length){try{deck=await fromSet(cfg.src)}catch(e){return fail("โหลดชุดคำถามไม่ได้ ลองอีกครั้ง")}di=st.q_no-1} // after a reload, or on a second device, an in-order set carries on where it was
     if(di+1>=deck.length)return act("end_game");
-  }else if(di+1>=deck.length){deck=build(cfg.cat,cfg.ser,cfg.spoil);di=-1} // shortcut: after a reload the deck is rebuilt, so a question may repeat
+  }else if(di+1>=deck.length){deck=build(cfg.cat,cfg.ser,cfg.spoil,cfg.lv,cfg.count||10);di=-1} // shortcut: after a reload the deck is rebuilt, so a question may repeat
   await act("next_question",{p_q_no:st.q_no,p_question:deck[++di]});
 };
 
@@ -126,7 +126,7 @@ const render=()=>{
     const grp=(key,label,list)=>`<div class="grp"><span>${label}</span>${list.map(([v,l])=>`<button class="chip" data-set="${key}" data-v="${v}" aria-pressed="${String(cfg[key])===String(v)}">${l}</button>`).join("")}</div>`;
     const src=`<div class="grp"><label for="src">ชุดคำถาม</label><select id="src" class="chip sel"><option value="builtin">คำถามในตัว</option>${mysets.map(x=>`<option value="${x.id}"${cfg.src===x.id?" selected":""}>${esc(x.title)} (${x.count} ข้อ)</option>`).join("")}</select>${me?.email?`<span>${esc(me.email)}${me.allowed?"":" (ยังไม่ได้รับสิทธิ์)"}</span><button class="mini" data-logout>ออกจากระบบ</button>`:`<button class="chip" data-login>เข้าสู่ระบบเพื่อใช้ชุดของคุณ</button>`}</div>`;
     $("setup").innerHTML=src+(useSet()?`<div class="grp"><button class="chip" data-shuffle aria-pressed="${cfg.shuffle}">${cfg.shuffle?"สลับลำดับข้อ":"เรียงตามที่เขียน"}</button></div>`:`<div class="grp"><label for="ser">เรื่อง</label><select id="ser" class="chip sel"><option value="all">ทุกเรื่อง</option>${SER.map(k=>`<option value="${k}"${cfg.ser===k?" selected":""}>${esc(TT[k][0])}</option>`).join("")}</select><button class="chip" data-spoil aria-pressed="${cfg.spoil}">${cfg.spoil?"รวมภาคล่าสุด":"ไม่เอาภาคล่าสุด"}</button></div>`
-      +(cfg.ser==="all"?grp("cat","หมวด",CATS):"")
+      +(cfg.ser==="all"?grp("cat","หมวด",CATS):"")+grp("lv","ระดับ",LEVELS)
       +grp("count","จำนวนข้อ",[[5,"5"],[10,"10"],[20,"20"],[30,"30"],[0,"ไม่จำกัด"]]))
       +grp("pts","ตอบถูกได้",[[100,"100"],[200,"200"],[500,"500"]])
       +grp("pen","ตอบผิดเสีย",[[0,"0"],[50,"50"],[100,"100"]])

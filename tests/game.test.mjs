@@ -89,7 +89,7 @@ test("question data is well formed", async () => {
 
 test("solo game: settings, start button, answer, 50:50 and hint", async () => {
   const p = await page();
-  await p.goto(BASE + "/index.html");
+  await p.goto(BASE + "/solo.html");
   assert.equal(await p.locator(".ans").count(), 0, "no question before start");
   await p.click('[data-set="mode"][data-v="5"]');
   await p.click('[data-set="time"][data-v="0"]');
@@ -111,14 +111,52 @@ test("solo game: settings, start button, answer, 50:50 and hint", async () => {
   await p.click("[data-menu]");
   await p.click('[data-set="cat"][data-v="e"]');
   await p.click("[data-start]");
-  assert.equal(await p.locator(".tag").innerText(), "ทายจากอีโมจิ");
+  assert.match(await p.locator(".tag").innerText(), /^ทายจากอีโมจิ · (ง่าย|กลาง|ยาก)$/);
+  await p.click("[data-menu]");
+  await p.click('[data-set="cat"][data-v="all"]');
+  await p.click('[data-set="lv"][data-v="3"]');
+  await p.click('[data-set="mode"][data-v="10"]');
+  await p.click("[data-start]");
+  for (let i = 0; i < 3; i++) {
+    assert.match(await p.locator(".tag").innerText(), / · ยาก$/, "a hard game only asks hard questions");
+    await p.click("[data-skip]");
+    await p.click("[data-next]");
+  }
+  assert.deepEqual(p.errors, []);
+});
+
+test("difficulty: every built-in question has a level, and 'every level' runs from easy to hard", () => {
+  const all = data.build("all", "all", true, 0, 10);
+  assert.ok(all.every(q => [1, 2, 3].includes(q.lv)), "levels are 1-3");
+  for (let i = 0; i + 10 <= all.length; i += 10) {
+    const run = all.slice(i, i + 10).map(q => q.lv);
+    assert.deepEqual(run, [...run].sort(), "each run of 10 goes from easy to hard");
+  }
+  for (const lv of [1, 2, 3]) {
+    const only = data.build("all", "all", true, lv);
+    assert.ok(only.length > 100 && only.every(q => q.lv === lv), "level " + lv);
+  }
+  assert.equal(data.build("all", "all", true, 1).length + data.build("all", "all", true, 2).length + data.build("all", "all", true, 3).length, all.length);
+});
+
+test("landing page: counts from the deck, links to every mode, joins a room by code", async () => {
+  const p = await page();
+  await p.goto(BASE + "/");
+  await p.waitForSelector("#counts span");
+  assert.match(await p.locator("#counts").innerText(), /\d+ เรื่อง\s*[\d,]+ คำถาม/);
+  assert.match(await p.locator("#lv3").innerText(), /ข้อ/);
+  for (const href of ["solo.html", "host.html", "sets.html", "privacy.html"])
+    assert.ok(await p.locator(`a[href="${href}"]`).count(), href);
+  await p.fill("#room", "ab12");
+  await p.click("#join button");
+  await p.waitForURL(/play\.html\?room=AB12$/);
   assert.deepEqual(p.errors, []);
 });
 
 test("solo game falls back to the cached deck when the database is down", async () => {
   const p = await page();
   await p.route("**/rest/v1/rpc/solo_deck", r => r.abort());
-  await p.goto(BASE + "/index.html");
+  await p.goto(BASE + "/solo.html");
   await p.waitForSelector("text=โหลดคำถามไม่ได้");
   assert.equal(await p.locator("[data-start]").count(), 0, "no start button without a deck");
   await p.unroute("**/rest/v1/rpc/solo_deck");

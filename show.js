@@ -70,7 +70,7 @@ const boardHtml=(st,online,controls)=>{
     :st.teams?teamTotals(st).map(([t,n,total,m])=>`<li class="team"><span class="tdot t${t}"></span><span class="nm">${esc(n)}</span><span class="sc">${total}</span></li>${m.map(row).join("")}`).join("")+(loose.length?`<li class="team"><span class="nm">ยังไม่เลือกทีม</span></li>${loose.map(row).join("")}`:"")
     :list.map(row).join("");
 };
-const panelHtml=st=>{const q=st.question;return `<span class="tag">${esc((q.sp?"ภาคล่าสุด · ":"")+(q.tag||CATNAME[q.c]||""))}</span><span class="qno">ข้อที่ ${st.q_no}${st.count?"/"+st.count:""}</span><div class="bubble"><p class="prompt${q.big?" big":""}">${esc(q.p)}</p><p class="ask">${esc(q.ask||"")}</p></div>`};
+const panelHtml=st=>{const q=st.question;return `<span class="tag">${esc((q.sp?"ภาคล่าสุด · ":"")+(q.tag||CATNAME[q.c]||"")+(q.lv?" · "+LVNAME[q.lv]:""))}</span><span class="qno">ข้อที่ ${st.q_no}${st.count?"/"+st.count:""}</span><div class="bubble"><p class="prompt${q.big?" big":""}">${esc(q.p)}</p><p class="ask">${esc(q.ask||"")}</p></div>`};
 // The options. `key` marks the right one before the reveal: the host's view only.
 const answersHtml=(q,rev,key)=>q.open
   ?(rev||key?`<div class="answers"><div class="ans ok"><span class="k">✓</span><span class="t">${esc(q.o[0].t)}</span></div></div>`:"")

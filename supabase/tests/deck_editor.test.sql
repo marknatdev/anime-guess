@@ -1,5 +1,5 @@
 begin;
-select plan(14);
+select plan(19);
 
 insert into auth.users (id, email, email_confirmed_at, is_anonymous) values
   ('00000000-0000-0000-0000-0000000000b1', 'admin@example.com', now(), false),
@@ -25,6 +25,11 @@ select lives_ok($$ select public.deck_save('series', '{"key":"zz_test","th":" �
 select lives_ok($$ select public.deck_save('series_questions', '{"series_key":"zz_test","question":"Q?","answer":"A","distractors":["B","C","D"]}') $$, 'admin adds a question');
 select is(public.solo_deck()->'TT'->'zz_test'->>0, 'ทดสอบ', 'the solo deck has the new series, trimmed');
 select is(public.solo_deck()->'A'->'zz_test'->0->>0, 'Q?', 'and its question');
+select is(public.solo_deck()->'A'->'zz_test'->0->>4, '2', 'a question saved without a level is กลาง');
+select is(public.solo_deck()->'EL'->>'zz_test', '2', 'and so is its emoji question');
+select lives_ok($$ select public.deck_save('characters', '{"series_key":"zz_test","name":"ตัวทดสอบ","level":"3"}') $$, 'admin adds a hard character');
+select is((select c->>2 from json_array_elements(public.solo_deck()->'C') c where c->>0 = 'ตัวทดสอบ'), '3', 'the solo deck carries its level');
+select throws_ok($$ select public.deck_save('characters', '{"series_key":"zz_test","name":"x","level":"4"}') $$, '23514', null, 'levels are 1-3');
 select throws_ok($$ select public.deck_save('series_questions', '{"series_key":"zz_test","question":"Q2","answer":"A","distractors":["A","C","D"]}') $$,
   '23514', null, 'table checks still refuse bad distractors');
 select throws_ok($$ select public.deck_save('quotes', '{"series_key":"zz_test","body":"  ","speaker":"x"}') $$, '22023', null, 'empty text is refused');
@@ -41,6 +46,7 @@ set local role authenticated;
 -- a series with content cannot go; once empty it can
 select throws_ok($$ select public.deck_delete('series', 'zz_test') $$, '23503', null, 'a series with content cannot be deleted');
 select public.deck_delete('series_questions', (select q->>'id' from json_array_elements(public.admin_deck()->'series_questions') q where q->>'series_key' = 'zz_test'));
+select public.deck_delete('characters', (select q->>'id' from json_array_elements(public.admin_deck()->'characters') q where q->>'series_key' = 'zz_test'));
 select public.deck_delete('series', 'zz_test');
 select ok(public.solo_deck()->'TT'->'zz_test' is null, 'an empty series is deleted');
 
