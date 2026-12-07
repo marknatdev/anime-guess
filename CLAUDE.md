@@ -2,7 +2,7 @@
 
 Static site on GitHub Pages with a Supabase backend: landing page (`index.html`), solo quiz (`solo.html`), show mode host controller (`host.html`), big screen (`screen.html`), player phone screen (`play.html`), question-set editor (`sets.html`) and admin page (`admin.html`). Terms: `CONTEXT.md`. Decisions: `docs/adr/`.
 
-- `questions.js` builds decks (`build(cat, ser, spoil, lv, n)`, `serQs`, `hintFor`); `lv` 0 sorts each run of `n` from easy to hard, 1–3 keeps one level. Call `loadDeck()` first: it fetches the built-in deck from the `solo_deck()` RPC and caches it in localStorage as a fallback. Uses the local Supabase on localhost and in Node, production elsewhere (project `anime-guess`, ref `noiaxubuvqtzmpsroyfp`, Study_plan org, free plan; the publishable key is public).
+- `questions.js` builds decks (`build(cat, ser, spoil, lv, n)`, `serQs`, `hintFor`); `lv` 0 sorts each run of `n` from easy to hard, 1–3 keeps one level. Call `loadDeck(onFresh)` first: it starts from the deck cached in localStorage when there is one, fetches the `solo_deck()` RPC in the background, and calls `onFresh` if the fresh deck differs; without a cache it waits for the RPC. Uses the local Supabase on localhost and in Node, production elsewhere (project `anime-guess`, ref `noiaxubuvqtzmpsroyfp`, Study_plan org, free plan; the publishable key is public).
 - Built-in questions live in tables seeded by `supabase/migrations/` (they mirror the old data shape). Admins edit them on `admin.html`, and edits are logged in `deck_changes`. Migrations change the schema or add rows, never rewrite seed rows (that would overwrite admins' edits in production). Table checks enforce three distinct distractors different from the answer. Every row has a `level` 1–3 (`series.emoji_level` for the emoji question); `solo_deck()` sends it as the last element of each row. New content goes in a migration that inserts rows after the current `max(ord)`, with the `log_change` triggers off (see `*_more_anime.sql`).
 - Show mode runs on Supabase (`supabase/migrations/*_show_rooms.sql`). Host and phones sign in anonymously (separate session keys `sb-host`/`sb-play`). All changes go through `security definer` RPCs (only the `authenticated` role may call them); tables are closed to clients. A trigger sends an empty `changed` broadcast on `room:CODE` and pages refetch `room_state()`, which never gives phones the options or answer before the reveal. Host RPCs take the current `q_no` so stale or double clicks do nothing. `show.js` has the shared client (`showClient`, `watchRoom`); presence shows who is online.
 - Phones are buzzer-only: the host reads the choices aloud and marks right or wrong.
@@ -16,6 +16,7 @@ Commands:
 - `npm run serve`: local server on http://localhost:5177
 - `npm test`: deck checks and Playwright E2E (needs local Supabase, uses installed Chrome, needs internet for the CDN scripts)
 - `npm run test:db`: pgTAP tests in `supabase/tests/`
+- `npm run stamp`: after editing `style.css`, `questions.js`, `show.js` or `media.js`, re-stamp the `?v=` hashes in every page so browsers never mix a new page with an old cached script (`npm test` fails until you do)
 - `npx supabase db reset`: re-apply all migrations locally (after editing `supabase/config.jsonc`, run `npx supabase stop` then start instead)
 
 Rules:

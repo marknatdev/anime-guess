@@ -3,8 +3,9 @@
   "private": true,
   "scripts": {
     "serve": "node tools/serve.mjs",
-    "test": "node --test --test-concurrency=1 tests/*.test.mjs",
-    "test:db": "supabase test db"
+    "test": "node tools/stamp.mjs --check && node --test --test-concurrency=1 tests/*.test.mjs",
+    "test:db": "supabase test db",
+    "stamp": "node tools/stamp.mjs"
   },
   "devDependencies": {
     "playwright": "1.59",

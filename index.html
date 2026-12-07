@@ -7,8 +7,8 @@
 <meta name="description" content="เกมทายอนิเมะภาษาไทย เล่นคนเดียวหรือจัดเกมกับเพื่อนทั้งห้อง ใช้มือถือเป็นกริ่งแย่งตอบ มีคำถามง่าย กลาง ยาก จากอนิเมะดังหลายสิบเรื่อง">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;600&family=Noto+Sans+Thai:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;600&family=Noto+Sans+Thai:wght@400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="style.css?v=1a50062f">
 <style>
 /* Landing page: the same manga look as the game, a cover then three panels */
 .hero{min-height:clamp(320px,52vh,480px);margin-bottom:28px}
@@ -121,7 +121,7 @@ footer{margin-top:40px;border-top:3px solid var(--line);padding-top:14px}
     <p class="credit">คำถามเป็นเกร็ดความรู้จากอนิเมะดัง เขียนใหม่เป็นภาษาไทย ชื่อเรื่องและตัวละครเป็นของเจ้าของลิขสิทธิ์แต่ละราย · <a href="privacy.html">นโยบายความเป็นส่วนตัว</a></p>
   </footer>
 </div>
-<script src="questions.js"></script>
+<script src="questions.js?v=2f635d86"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -130,12 +130,13 @@ $("join").addEventListener("submit",e=>{
   const code=$("room").value.toUpperCase().replace(/[^A-Z0-9]/g,"");
   if(code.length>=4)location.href="play.html?room="+code;
 });
-loadDeck().then(()=>{
+const show=()=>{
   const all=build("all","all",true),n=k=>all.filter(q=>q.lv===k).length,fmt=v=>v.toLocaleString("th-TH");
   $("counts").innerHTML=`<span>${fmt(SER.length)} เรื่อง</span><span>${fmt(all.length)} คำถาม</span>`;
   for(const k of [1,2,3])$("lv"+k).textContent=fmt(n(k))+" ข้อ";
   $("shows").innerHTML=SER.map(k=>`<span>${esc(TT[k][0])}</span>`).join("");
-},()=>{$("shows").innerHTML=`<span>โหลดรายชื่อเรื่องไม่ได้ ลองรีเฟรช</span>`});
+};
+loadDeck(show).then(show).catch(e=>{console.error(e);$("shows").innerHTML=`<span>โหลดรายชื่อเรื่องไม่ได้ ลองรีเฟรช</span>`});
 }
 </script>
 </body>

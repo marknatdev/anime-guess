@@ -167,9 +167,18 @@ test("solo game falls back to the cached deck when the database is down", async 
   await p.click("[data-start]");
   assert.equal(await p.locator(".ans").count(), 4, "plays from the snapshot");
   await p.unroute("**/rest/v1/rpc/solo_deck");
-  await p.route("**/rest/v1/rpc/solo_deck", () => {}); // request hangs: the timeout must still fall back
+  await p.route("**/rest/v1/rpc/solo_deck", () => {}); // request hangs: with a snapshot the page does not wait for it
   await p.reload();
-  await p.waitForSelector("[data-start]", {timeout: 15000});
+  await p.waitForSelector("[data-start]", {timeout: 3000});
+  // a fresh deck that differs from the snapshot redraws the setup screen
+  await p.unroute("**/rest/v1/rpc/solo_deck");
+  await p.route("**/rest/v1/rpc/solo_deck", async r => {
+    const res = await r.fetch(), d = await res.json();
+    d.TT.zz_test_fresh = ["เรื่องทดสอบ", "Test"]; d.A.zz_test_fresh = d.A[Object.keys(d.A)[0]];
+    await r.fulfill({response: res, json: d});
+  });
+  await p.reload();
+  await p.waitForSelector('#ser option[value="zz_test_fresh"]', {state: "attached"});
   assert.deepEqual(p.errors, []);
 });
 

@@ -5,19 +5,21 @@ const DB=/^(localhost|127\.0\.0\.1)$/.test(globalThis.location?.hostname??"local
   :{url:"https://noiaxubuvqtzmpsroyfp.supabase.co",key:"sb_publishable_cNxJ_AxbwSe7GfeZ9dibiA_c9_dtd3M"}; // production (public key)
 let TT,KEYS,S,C,Q,TR,TRK,A,EM,EL,SER;
 const setData=d=>{({TT,S,C,Q,TR,TRK,A,EM}=d);EL=d.EL||{};KEYS=Object.keys(TT);SER=Object.keys(A);return d};
-/* fetch the deck; on failure fall back to the last one cached in this browser (the snapshot) */
-const loadDeck=async()=>{
-  try{
-    const r=await fetch(DB.url+"/rest/v1/rpc/solo_deck",{method:"POST",headers:{apikey:DB.key,"content-type":"application/json"},body:"{}",signal:AbortSignal.timeout(8000)});
-    if(!r.ok)throw new Error("HTTP "+r.status);
-    const d=await r.json();
-    try{localStorage.setItem("animequiz-deck",JSON.stringify(d))}catch(e){}
-    return setData(d);
-  }catch(e){
-    const snap=localStorage.getItem("animequiz-deck");
-    if(!snap)throw e;
-    return setData(JSON.parse(snap));
-  }
+/* The deck. With a snapshot (the last deck this browser loaded) the page starts at once from it while a fresh copy
+   loads; when that copy differs it replaces the data and onFresh() runs so the page can redraw. Without a snapshot,
+   or with one from before levels existed (no EL), it waits for the network and falls back to the snapshot if that fails. */
+const fetchDeck=async()=>{
+  const r=await fetch(DB.url+"/rest/v1/rpc/solo_deck",{method:"POST",headers:{apikey:DB.key,"content-type":"application/json"},body:"{}",signal:AbortSignal.timeout?.(8000)});
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  const text=await r.text();
+  try{localStorage.setItem("animequiz-deck",text)}catch(e){}
+  return text;
+};
+const loadDeck=async onFresh=>{
+  let snap=null;try{snap=localStorage.getItem("animequiz-deck")}catch(e){}
+  const old=snap?JSON.parse(snap):null;
+  if(old?.EL){fetchDeck().then(t=>{if(t!==snap){setData(JSON.parse(t));onFresh?.()}},()=>{});return setData(old)}
+  try{return setData(JSON.parse(await fetchDeck()))}catch(e){if(!old)throw e;return setData(old)}
 };
 const CATS=[["all","สุ่มทั้งหมด"],["s","เรื่องย่อ"],["c","ตัวละคร"],["q","คำพูดเด็ด"],["e","อีโมจิ"],["t","ความรู้"]];
 const CATNAME={s:"เรื่องย่อ",c:"ตัวละคร",q:"คำพูดเด็ด",e:"ทายจากอีโมจิ",t:"ความรู้อนิเมะ"};

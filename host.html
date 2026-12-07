@@ -6,8 +6,8 @@
 <title>ทายอนิเมะ · ควบคุมเกม</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;600&family=Noto+Sans+Thai:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;600&family=Noto+Sans+Thai:wght@400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="style.css?v=1a50062f">
 </head>
 <body>
 <div class="wrap" style="max-width:1280px">
@@ -43,8 +43,8 @@
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-<script src="questions.js"></script>
-<script src="show.js"></script>
+<script src="questions.js?v=2f635d86"></script>
+<script src="show.js?v=4bd2bdd1"></script>
 <script>
 {
 // The host's controller (CONTEXT: Host): works on a phone, shows the host the right answer, and opens the big screen
@@ -191,19 +191,22 @@ document.addEventListener("keydown",e=>{
   if(!st||e.target.tagName==="SELECT"||e.target.tagName==="BUTTON"||e.target.tagName==="INPUT"||e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.key===" "||e.key==="Enter"){if(st.phase==="reveal"){nextQ();e.preventDefault()}else if(st.phase==="lobby"){startGame();e.preventDefault()}}
 });
-loadDeck().then(async()=>{
-  if(cfg.ser!=="all"&&!SER.includes(cfg.ser))cfg.ser="all";
+// sign in while the deck loads; a fresh deck that replaces the cached one redraws the setup
+const clientP=typeof supabase==="undefined"?null:showClient("sb-host");clientP?.catch(()=>{});
+const fixSer=()=>{if(cfg.ser!=="all"&&!SER.includes(cfg.ser))cfg.ser="all"};
+loadDeck(()=>{fixSer();render()}).then(async()=>{
+  fixSer();
   render();
-  if(typeof supabase==="undefined"){$("net").textContent="โหลดระบบเชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช";return}
+  if(!clientP){$("net").textContent="โหลดระบบเชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช";return}
   try{
-    c=await showClient("sb-host");
+    c=await clientP;
     if(!c.anonymous){me=await c.rpc("me");if(me.allowed)mysets=await c.rpc("list_sets")}
     if(useSet()&&!mysets.some(x=>x.id===cfg.src))cfg.src="builtin";
     // a reload keeps its room; another device signed in to the same account picks up that account's room
     const saved=store.get("show-code",null),s=saved&&await c.rpc("room_state",{p_code:saved});
     openRoom(s&&s.is_host?saved:await c.rpc("my_room")||await c.rpc("create_room"));
-  }catch(e){$("net").textContent="เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช"}
-},()=>{$("panel").innerHTML=`<div class="bubble"><p class="ask">โหลดคำถามไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่</p></div>`;$("ctl").innerHTML=`<button class="btn" onclick="location.reload()">ลองใหม่</button>`});
+  }catch(e){console.error(e);$("net").textContent="เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช"}
+}).catch(e=>{console.error(e);$("panel").innerHTML=`<div class="bubble"><p class="ask">โหลดคำถามไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่</p></div>`;$("ctl").innerHTML=`<button class="btn" onclick="location.reload()">ลองใหม่</button>`});
 window.__host={get st(){return st},get online(){return online},cfg}; // for automated tests
 }
 </script>
