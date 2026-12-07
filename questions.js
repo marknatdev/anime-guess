@@ -2,7 +2,7 @@
 // Loaded by index/host as a classic script and by tests via require.
 const DB=/^(localhost|127\.0\.0\.1)$/.test(globalThis.location?.hostname??"localhost")
   ?{url:"http://127.0.0.1:54321",key:"sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH"}
-  :{url:"https://PROJECT.supabase.co",key:"PROD_KEY"}; // shortcut: placeholders until the production project exists
+  :{url:"https://noiaxubuvqtzmpsroyfp.supabase.co",key:"sb_publishable_cNxJ_AxbwSe7GfeZ9dibiA_c9_dtd3M"}; // production (public key)
 let TT,KEYS,S,C,Q,TR,TRK,A,EM,SER;
 const setData=d=>{({TT,S,C,Q,TR,TRK,A,EM}=d);KEYS=Object.keys(TT);SER=Object.keys(A);return d};
 /* fetch the deck; on failure fall back to the last one cached in this browser (the snapshot) */
