@@ -1,5 +1,5 @@
 // End-to-end checks. Run: npm test   (BASE=https://... npm test to hit the live site)
-// Needs the local Supabase stack (npx supabase start). Show-mode tests use PeerJS's public broker, so they need internet.
+// Needs the local Supabase stack (npx supabase start) and internet for the CDN scripts.
 import {test, before, after} from "node:test";
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
@@ -100,67 +100,48 @@ const startShow = async () => {
   const host = await page();
   await host.addInitScript(() => { if (!sessionStorage.wiped) { localStorage.clear(); sessionStorage.wiped = 1; } });
   await host.goto(BASE + "/host.html");
-  await host.waitForFunction(() => /พร้อม/.test(document.getElementById("net").textContent), null, {timeout: 20000});
+  await host.waitForFunction(() => /พร้อม/.test(document.getElementById("net").textContent) && window.__host.st, null, {timeout: 20000});
   const code = await host.locator("#code").innerText();
   const join = async name => {
     const p = await page();
     await p.goto(`${BASE}/play.html?room=${code}`);
     await p.fill("#nm", name);
     await p.click("#jf button");
-    await p.waitForFunction(() => window.__play.online, null, {timeout: 20000});
+    await p.waitForFunction(() => window.__play.online && window.__play.st, null, {timeout: 20000});
     return p;
   };
   const a = await join("อาย"), b = await join("บี");
-  await host.waitForFunction(() => window.__host.players.size === 2);
+  await host.waitForFunction(() => window.__host.st.players.length === 2 && window.__host.online.length === 2);
   return {host, a, b};
 };
+const scoresOf = host => host.evaluate(() => Object.fromEntries(window.__host.st.players.map(p => [p.name, p.score])));
 
-test("show mode: buzzer race, wrong answer reopens, right answer scores", async () => {
+test("show mode: buzzer race, wrong answer reopens, right answer scores, phones never see the choices", async () => {
   const {host, a, b} = await startShow();
   await host.click("[data-start]");
   await a.waitForSelector("[data-buzz]:not([disabled])");
+  // the phone gets the prompt but no options or answer while the question is open
+  const st = await a.evaluate(() => window.__play.st);
+  assert.ok(st.question.p, "phone sees the prompt");
+  assert.equal(st.question.o, undefined, "no options on the phone");
+  assert.equal(st.answer, null, "no answer before the reveal");
+  assert.equal(await a.locator("[data-pick], .answers").count(), 0, "no choice buttons on the phone");
   await a.click("[data-buzz]");
-  await host.waitForFunction(() => window.__host.g.phase === "locked");
+  await host.waitForFunction(() => window.__host.st.phase === "locked");
   await b.waitForFunction(() => window.__play.st.phase === "locked");
   assert.equal(await b.locator("[data-buzz]").isDisabled(), true, "loser's bell locks");
-  // A picks a wrong option on the phone
-  const wrong = await host.evaluate(() => window.__host.g.deck[window.__host.g.i].o.findIndex(o => !o.ok));
-  await a.click(`[data-pick="${wrong}"]`);
-  await host.waitForFunction(() => window.__host.g.phase === "open");
+  await host.click('[data-judge="0"]');
+  await host.waitForFunction(() => window.__host.st.phase === "open");
+  assert.equal(await a.locator("[data-buzz]").isDisabled(), true, "wrong player is out");
   await b.waitForSelector("[data-buzz]:not([disabled])");
   await b.click("[data-buzz]");
-  await host.waitForFunction(() => window.__host.g.phase === "locked");
-  const right = await host.evaluate(() => window.__host.g.deck[window.__host.g.i].o.findIndex(o => o.ok));
-  await b.click(`[data-pick="${right}"]`);
-  await host.waitForFunction(() => window.__host.g.phase === "reveal");
-  const scores = await host.evaluate(() => Object.fromEntries([...window.__host.players.values()].map(p => [p.name, p.score])));
-  assert.deepEqual(scores, {"อาย": -50, "บี": 100});
+  await host.waitForFunction(() => window.__host.st.phase === "locked");
+  await host.click('[data-judge="1"]');
+  await host.waitForFunction(() => window.__host.st.phase === "reveal");
+  assert.deepEqual(await scoresOf(host), {"อาย": -50, "บี": 100});
   await b.waitForFunction(() => window.__play.st.phase === "reveal");
   assert.match(await b.locator(".big-msg").innerText(), /ถูกต้อง/);
-  for (const p of [host, a, b]) assert.deepEqual(p.errors, []);
-});
-
-test("show mode: everyone answers, no answer key leaks before reveal", async () => {
-  const {host, a, b} = await startShow();
-  await host.click('[data-set="style"][data-v="all"]');
-  await host.click('[data-set="pts"][data-v="200"]');
-  await host.click('[data-set="time"][data-v="10"]');
-  await host.click("[data-start]");
-  await a.waitForFunction(() => window.__play.st?.phase === "count");
-  await a.waitForSelector("[data-pick]:not([disabled])");
-  const st = await a.evaluate(() => window.__play.st);
-  assert.equal(st.correct, undefined, "correct index must not be sent while open");
-  assert.ok(st.opts.every(t => typeof t === "string"), "options are plain text");
-  const right = await host.evaluate(() => window.__host.g.deck[window.__host.g.i].o.findIndex(o => o.ok));
-  await a.click(`[data-pick="${right}"]`);
-  await b.click(`[data-pick="${(right + 1) % 4}"]`);
-  await host.waitForFunction(() => window.__host.g.phase === "reveal"); // auto-reveal once all answered
-  const scores = await host.evaluate(() => Object.fromEntries([...window.__host.players.values()].map(p => [p.name, p.score])));
-  assert.ok(scores["อาย"] >= 200 && scores["อาย"] <= 250 && scores["บี"] === 0, JSON.stringify(scores));
-  // player reconnects after the phone drops and keeps their score
-  await a.reload();
-  await a.waitForFunction(() => window.__play.online && window.__play.st, null, {timeout: 20000});
-  assert.equal(await host.evaluate(() => window.__host.players.size), 2);
+  assert.match(await a.locator(".big-msg").innerText(), /เฉลย/);
   for (const p of [host, a, b]) assert.deepEqual(p.errors, []);
 });
 
@@ -168,29 +149,35 @@ test("show mode: game ends by itself after the chosen number of questions", asyn
   const {host, a} = await startShow();
   await host.click('[data-set="count"][data-v="5"]');
   await host.click("[data-start]");
-  for (let i = 0; i < 5; i++) {
-    await host.waitForFunction(() => window.__host.g.phase === "open", null, {timeout: 10000});
+  for (let i = 1; i <= 5; i++) {
+    await host.waitForFunction(n => window.__host.st.phase === "open" && window.__host.st.q_no === n, i, {timeout: 10000});
     await host.click("[data-reveal]");
     await host.click("[data-next]");
   }
-  await host.waitForFunction(() => window.__host.g.phase === "end");
+  await host.waitForFunction(() => window.__host.st.phase === "end");
   await a.waitForFunction(() => window.__play.st.phase === "end");
   assert.equal(await host.locator("#setup").isVisible(), true, "settings come back after the game");
 });
 
-test("show mode: host refresh keeps the room code, players and scores", async () => {
+test("show mode: host and player reloads keep the room, players and scores", async () => {
   const {host, a, b} = await startShow();
   await host.click("[data-start]");
   await a.waitForSelector("[data-buzz]:not([disabled])");
   await a.click("[data-buzz]");
-  await host.waitForFunction(() => window.__host.g.phase === "locked");
+  await host.waitForFunction(() => window.__host.st.phase === "locked");
   await host.click('[data-judge="1"]');
+  await host.waitForFunction(() => window.__host.st.phase === "reveal");
   const code = await host.locator("#code").innerText();
   await host.reload();
-  await host.waitForFunction(() => /พร้อม/.test(document.getElementById("net").textContent), null, {timeout: 60000});
+  await host.waitForFunction(() => window.__host.st?.phase === "reveal" && window.__host.online.length === 2, null, {timeout: 20000});
   assert.equal(await host.locator("#code").innerText(), code, "same room code after refresh");
-  await host.waitForFunction(() => [...window.__host.players.values()].filter(p => p.conn).length === 2, null, {timeout: 30000});
-  const scores = await host.evaluate(() => Object.fromEntries([...window.__host.players.values()].map(p => [p.name, p.score])));
-  assert.deepEqual(scores, {"อาย": 100, "บี": 0});
+  assert.deepEqual(await scoresOf(host), {"อาย": 100, "บี": 0});
+  // a phone reload keeps its score and the host still sees two players
+  await a.reload();
+  await a.waitForFunction(() => window.__play.online && window.__play.st, null, {timeout: 20000});
+  assert.match(await a.locator(".me").innerText(), /100 คะแนน/);
+  await host.click("[data-next]");
+  await a.waitForSelector("[data-buzz]:not([disabled])");
+  assert.equal(await host.evaluate(() => window.__host.st.players.length), 2);
   for (const p of [host, a, b]) assert.deepEqual(p.errors, []);
 });

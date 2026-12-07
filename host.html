@@ -40,22 +40,18 @@
     </aside>
   </div>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="questions.js"></script>
+<script src="show.js"></script>
 <script>
 {
-// shortcut: PeerJS's free cloud broker + public STUN only (no TURN); some venue/school networks block peer-to-peer. If players can't connect, put every device on one phone hotspot, or add a TURN server to `new Peer(..., {config})`.
-const PREFIX="animeguess-show-";
+// The room and its rules live in Supabase (docs/adr/0002). This page builds the deck, shows the question and judges.
 const $=id=>document.getElementById(id);
 const store={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const newCode=()=>Array.from({length:4},()=>"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(Math.random()*32)]).join("");
-let code=store.get("show-code",null)||newCode();
-const players=new Map(Object.entries(store.get("show-players",{})).map(([id,p])=>[id,{id,name:p.name,score:p.score,conn:null}]));
-const DEF={cat:"all",ser:"all",spoil:true,style:"buzz",count:10,time:20,pts:100,pen:50};
+const DEF={cat:"all",ser:"all",spoil:true,count:10,pts:100,pen:50};
 const cfg={...DEF,...store.get("show-cfg",{})};
-const g={deck:[],i:-1,n:0,qid:0,phase:"lobby",cd:0,buzzer:null,out:new Set(),picks:{},t0:0,left:0,result:null};
-let tick=null;
+let c=null,code=null,room=null,st=null,online=[],deck=[],di=-1,cd=0,tick=null;
 
 /* ---------- sound ---------- */
 let ac=null;
@@ -63,165 +59,126 @@ const beep=(f,d,type="square",v=.15)=>{try{ac=ac||new AudioContext();const o=ac.
 const sfx={buzz:()=>{beep(880,.35);setTimeout(()=>beep(1175,.45),120)},ok:()=>{beep(660,.15,"sine",.25);setTimeout(()=>beep(990,.3,"sine",.25),140)},no:()=>beep(160,.5,"sawtooth",.2)};
 document.addEventListener("click",()=>{try{ac=ac||new AudioContext();ac.resume()}catch(e){}},{once:true});
 
-/* ---------- network ---------- */
-let peer,tries=0;
-const save=()=>store.set("show-players",Object.fromEntries([...players].map(([id,p])=>[id,{name:p.name,score:p.score}])));
-const open=()=>{
-  store.set("show-code",code);
+/* ---------- room ---------- */
+const onState=s=>{
+  const prev=st;st=s;
+  if(prev&&prev.q_no===s.q_no){
+    if(prev.phase==="open"&&s.phase==="locked")sfx.buzz();
+    if(s.result&&JSON.stringify(s.result)!==JSON.stringify(prev.result))(s.result.ok?sfx.ok:sfx.no)();
+  }
+  render();
+};
+const openRoom=newCode=>{
+  room?.stop();code=newCode;st=null;online=[];store.set("show-code",code);
   $("code").textContent=code;
   const url=new URL("play.html?room="+code,location.href).href;
   $("url").textContent=url;
   try{const qr=qrcode(0,"M");qr.addData(url);qr.make();$("qr").innerHTML=qr.createSvgTag(5,2)}catch(e){$("qr").textContent=""}
-  peer=new Peer(PREFIX+code);
-  peer.on("open",()=>{tries=0;$("net").textContent="ห้องพร้อมแล้ว · ให้ผู้เล่นสแกน QR หรือเปิด play.html แล้วใส่รหัสนี้"});
-  peer.on("connection",conn=>{
-    conn.on("data",m=>onMsg(conn,m));
-    conn.on("close",()=>{for(const p of players.values())if(p.conn===conn){p.conn=null}render()});
-  });
-  peer.on("disconnected",()=>{$("net").textContent="หลุดจากเซิร์ฟเวอร์จับคู่ กำลังต่อใหม่…";try{peer.reconnect()}catch(e){}});
-  peer.on("error",e=>{
-    if(e.type==="unavailable-id"){ // the old host tab may hold this code for a while; keep it so phones can rejoin
-      peer.destroy();
-      $("net").textContent=`รอรหัสห้องว่าง (ครั้งที่ ${++tries})… ถ้านานเกินไปกด "รหัสใหม่" แล้วให้ผู้เล่นสแกนใหม่`;setTimeout(open,3000);
-    }else if(e.type==="network"||e.type==="server-error"||e.type==="socket-error"){$("net").textContent="เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช"}
-  });
+  $("net").textContent="กำลังเปิดห้อง…";
+  const mine=code;
+  room=watchRoom(c,code,{
+    onState:s=>{if(code!==mine)return;if(s)onState(s);else c.rpc("create_room").then(openRoom)}, // rooms idle for 2 days are deleted
+    onStatus:s=>{if(code===mine)$("net").textContent=s==="SUBSCRIBED"?"ห้องพร้อมแล้ว · ให้ผู้เล่นสแกน QR หรือเปิด play.html แล้วใส่รหัสนี้":"การเชื่อมต่อหลุด กำลังต่อใหม่…"},
+    onPresence:ids=>{if(code===mine){online=ids;render()}},
+    onError:()=>{$("net").textContent="โหลดสถานะห้องไม่ได้ ตรวจอินเทอร์เน็ต"}});
+  render();
 };
-const onMsg=(conn,m)=>{
-  if(!m||typeof m!=="object")return;
-  if(m.t==="hello"){
-    const id=String(m.id||"").slice(0,40),name=String(m.name||"").trim().slice(0,24);
-    if(!id||!name)return;
-    let p=players.get(id);
-    if(!p){p={id,name,score:0,conn};players.set(id,p)}
-    if(p.conn&&p.conn!==conn)try{p.conn.close()}catch(e){}
-    p.conn=conn;p.name=name;conn.pid=id;save();render();sendTo(p);return;
-  }
-  const p=players.get(conn.pid);if(!p||m.qid!==g.qid)return; // stale question or unknown sender
-  if(m.t==="buzz"&&cfg.style==="buzz"&&g.phase==="open"&&!g.out.has(p.id)){
-    g.buzzer=p.id;g.phase="locked";sfx.buzz();render();broadcast();
-  }else if(m.t==="pick"&&Number.isInteger(m.i)&&m.i>=0&&m.i<4){
-    if(cfg.style==="all"&&g.phase==="open"&&!(p.id in g.picks)){
-      g.picks[p.id]={i:m.i,left:g.left};render();sendTo(p);
-      if([...players.values()].filter(x=>x.conn).every(x=>x.id in g.picks))reveal();
-    }else if(cfg.style==="buzz"&&g.phase==="locked"&&g.buzzer===p.id){judge(g.deck[g.i].o[m.i].ok,m.i)}
-  }
+// Run a room RPC, then show the new state right away instead of waiting for the ping.
+const act=async(fn,args={})=>{
+  try{await c.rpc(fn,{p_code:code,...args});onState(await c.rpc("room_state",{p_code:code}))}
+  catch(e){$("status").textContent="ส่งคำสั่งไม่สำเร็จ ลองอีกครั้ง";$("status").className="status"}
 };
-const rankOf=id=>[...players.values()].sort((a,b)=>b.score-a.score).findIndex(p=>p.id===id)+1;
-const stateFor=p=>{
-  const q=g.deck[g.i],base={t:"st",phase:g.phase,style:cfg.style,limit:cfg.time,cd:g.cd,qid:g.qid,you:{name:p.name,score:p.score,rank:rankOf(p.id),of:players.size}};
-  if(!q||g.phase==="lobby"||g.phase==="end"||g.phase==="count")return base;
-  const mine=g.picks[p.id];
-  return {...base,num:g.n,tag:q.tag||CATNAME[q.c],p:q.p,big:!!q.big,ask:q.ask,opts:q.o.map(o=>o.t),left:Math.round(g.left),
-    canBuzz:cfg.style==="buzz"&&g.phase==="open"&&!g.out.has(p.id),
-    canPick:(cfg.style==="all"&&g.phase==="open"&&!mine)||(cfg.style==="buzz"&&g.phase==="locked"&&g.buzzer===p.id),
-    buzzer:g.buzzer?players.get(g.buzzer)?.name||"":null,me:g.buzzer===p.id,out:g.out.has(p.id),picked:mine?mine.i:null,
-    ...(g.phase==="reveal"?{correct:q.o.findIndex(o=>o.ok),n:q.n,gain:g.gain?.[p.id]??0}:{})};
-};
-const sendTo=p=>{if(p.conn&&p.conn.open)try{p.conn.send(stateFor(p))}catch(e){}};
-const broadcast=()=>{for(const p of players.values())sendTo(p)};
+const nameOf=id=>st.players.find(p=>p.id===id)?.name||"";
 
 /* ---------- game ---------- */
 const stop=()=>{if(tick){clearInterval(tick);tick=null}};
-const setBar=()=>{const f=cfg.style==="all"&&g.phase==="open"?Math.max(0,g.left/cfg.time):g.phase==="open"||g.phase==="locked"?1:0;$("bar").style.transform=`scaleX(${f})`;$("timer").classList.toggle("low",cfg.style==="all"&&f<.3)};
-const isLastQ=()=>cfg.count>0&&g.n>=cfg.count;
-const startGame=()=>{ // 3-2-1 countdown on host and phones, then question 1
-  stop();g.deck=build(cfg.cat,cfg.ser,cfg.spoil);g.i=-1;g.n=0;g.phase="count";g.cd=3;
-  const step=()=>{beep(g.cd?520:880,.15,"sine",.2);render();broadcast()};
-  step();tick=setInterval(()=>{if(--g.cd<=0){g.cd=0;nextQ()}else step()},1000);
+const isLastQ=()=>st.count>0&&st.q_no>=st.count;
+const startGame=async()=>{ // 3-2-1 countdown, then question 1
+  stop();deck=build(cfg.cat,cfg.ser,cfg.spoil);di=-1;
+  await act("start_game",{p_pts:cfg.pts,p_pen:cfg.pen,p_count:cfg.count});
+  cd=3;const step=()=>{beep(cd?520:880,.15,"sine",.2);render()};
+  step();tick=setInterval(()=>{if(--cd<=0){stop();nextQ()}else step()},1000);
 };
-const nextQ=()=>{
+const nextQ=async()=>{
   stop();
-  if(isLastQ())return endGame();
-  if(g.i+1>=g.deck.length){g.deck=build(cfg.cat,cfg.ser,cfg.spoil);g.i=-1}
-  g.i++;g.n++;g.qid++;g.phase="open";g.buzzer=null;g.out=new Set();g.picks={};g.gain={};g.result=null;g.left=cfg.time;g.t0=Date.now();
-  if(cfg.style==="all"){let last=-1;tick=setInterval(()=>{g.left=Math.max(0,cfg.time-(Date.now()-g.t0)/1000);setBar();const s=Math.ceil(g.left);if(s!==last){last=s;if(s<=5&&s>0)beep(520,.08,"sine",.1)}if(g.left<=0)reveal()},100)}
-  render();broadcast();
+  if(di+1>=deck.length){deck=build(cfg.cat,cfg.ser,cfg.spoil);di=-1} // shortcut: after a host reload the deck is rebuilt, so a question may repeat
+  await act("next_question",{p_q_no:st.q_no,p_question:deck[++di]});
 };
-const judge=(ok,pickIdx)=>{
-  if(g.phase!=="locked")return;
-  const p=players.get(g.buzzer);
-  if(ok){p.score+=cfg.pts;g.gain={[p.id]:cfg.pts};g.result={ok:true,name:p.name,pick:pickIdx};sfx.ok();g.phase="reveal";stop()}
-  else{
-    p.score-=cfg.pen;g.out.add(p.id);g.result={ok:false,name:p.name,pick:pickIdx};sfx.no();g.buzzer=null;
-    g.phase=[...players.values()].some(x=>x.conn&&!g.out.has(x.id))?"open":"reveal";
-  }
-  save();render();broadcast();
-};
-const reveal=()=>{
-  if(g.phase!=="open"&&g.phase!=="locked")return;
-  stop();const q=g.deck[g.i];
-  if(cfg.style==="all")for(const [id,pk] of Object.entries(g.picks)){const p=players.get(id);if(p&&q.o[pk.i].ok){const gain=cfg.pts+Math.round(pk.left)*5;p.score+=gain;g.gain[id]=gain}}
-  g.phase="reveal";save();render();broadcast();
-};
-const endGame=()=>{stop();g.phase="end";render();broadcast()};
 
 /* ---------- render ---------- */
 const render=()=>{
-  const q=g.deck[g.i];
-  const edit=g.phase==="lobby"||g.phase==="end";
+  const edit=!st||st.phase==="lobby"||st.phase==="end";
   $("setup").hidden=!edit;
   if(edit){
     const grp=(key,label,list)=>`<div class="grp"><span>${label}</span>${list.map(([v,l])=>`<button class="chip" data-set="${key}" data-v="${v}" aria-pressed="${String(cfg[key])===String(v)}">${l}</button>`).join("")}</div>`;
     $("setup").innerHTML=`<div class="grp"><label for="ser">เรื่อง</label><select id="ser" class="chip sel"><option value="all">ทุกเรื่อง</option>${SER.map(k=>`<option value="${k}"${cfg.ser===k?" selected":""}>${esc(TT[k][0])}</option>`).join("")}</select><button class="chip" data-spoil aria-pressed="${cfg.spoil}">${cfg.spoil?"รวมภาคล่าสุด":"ไม่เอาภาคล่าสุด"}</button></div>`
       +(cfg.ser==="all"?grp("cat","หมวด",CATS):"")
-      +grp("style","วิธีตอบ",[["buzz","กดกระดิ่งแย่งตอบ"],["all","ทุกคนตอบพร้อมกัน"]])
       +grp("count","จำนวนข้อ",[[5,"5"],[10,"10"],[20,"20"],[30,"30"],[0,"ไม่จำกัด"]])
       +grp("pts","ตอบถูกได้",[[100,"100"],[200,"200"],[500,"500"]])
-      +(cfg.style==="buzz"?grp("pen","ตอบผิดเสีย",[[0,"0"],[50,"50"],[100,"100"]]):grp("time","เวลาต่อข้อ",[[10,"10 วิ"],[20,"20 วิ"],[30,"30 วิ"]]));
+      +grp("pen","ตอบผิดเสีย",[[0,"0"],[50,"50"],[100,"100"]]);
   }
-  const list=[...players.values()].sort((a,b)=>b.score-a.score);
-  $("pc").textContent=`(${list.filter(p=>p.conn).length}/${list.length})`;
+  const clear=()=>{$("opts").innerHTML="";$("status").textContent="";$("status").className="status"};
+  if(!st){$("panel").innerHTML=`<div class="bubble"><p class="ask">กำลังเปิดห้อง…</p></div>`;clear();$("ctl").innerHTML="";$("board").innerHTML="";return}
+  const q=st.question,list=st.players,on=new Set(online);
+  $("pc").textContent=`(${list.filter(p=>on.has(p.id)).length}/${list.length})`;
   $("board").innerHTML=list.length?list.map(p=>{
-    const mk=g.phase==="lobby"||!q?"":cfg.style==="all"?(p.id in g.picks?(g.phase==="reveal"?(q.o[g.picks[p.id].i].ok?"✓":"✗"):"✔︎"):""):g.out.has(p.id)?"✗":g.buzzer===p.id?"🔔":"";
-    return `<li class="${g.buzzer===p.id?"buzz":""}"><span class="dot${p.conn?"":" off"}" title="${p.conn?"ออนไลน์":"หลุด"}"></span><span class="nm">${esc(p.name)}</span><span class="mk">${mk}</span><span class="sc">${p.score}</span><button class="mini" data-adj="${esc(p.id)}" data-d="50" aria-label="เพิ่ม 50 ให้ ${esc(p.name)}">+</button><button class="mini" data-adj="${esc(p.id)}" data-d="-50" aria-label="ลด 50 ของ ${esc(p.name)}">−</button></li>`}).join(""):`<li class="empty">ยังไม่มีผู้เล่น</li>`;
-  setBar();
-  if(g.phase==="count"){
-    $("panel").innerHTML=`<span class="tag">เตรียมตัว</span><div class="bubble"><p class="prompt big" style="font-size:clamp(64px,12vw,120px)">${g.cd}</p><p class="ask">${cfg.count?`${cfg.count} ข้อ · `:""}${cfg.style==="buzz"?"กดกระดิ่งแย่งตอบ":"ทุกคนตอบพร้อมกัน"}</p></div>`;
-    $("opts").innerHTML="";$("status").textContent="";$("ctl").innerHTML="";return;
+    const mk=st.phase==="lobby"||!q?"":st.out.includes(p.id)?"✗":st.buzzer===p.id?"🔔":"";
+    return `<li class="${st.buzzer===p.id?"buzz":""}"><span class="dot${on.has(p.id)?"":" off"}" title="${on.has(p.id)?"ออนไลน์":"หลุด"}"></span><span class="nm">${esc(p.name)}</span><span class="mk">${mk}</span><span class="sc">${p.score}</span><button class="mini" data-adj="${esc(p.id)}" data-d="50" aria-label="เพิ่ม 50 ให้ ${esc(p.name)}">+</button><button class="mini" data-adj="${esc(p.id)}" data-d="-50" aria-label="ลด 50 ของ ${esc(p.name)}">−</button></li>`}).join(""):`<li class="empty">ยังไม่มีผู้เล่น</li>`;
+  $("bar").style.transform=`scaleX(${st.phase==="open"||st.phase==="locked"?1:0})`;
+  if(tick||st.phase==="count"){ // a host reload mid-countdown leaves the room in "count": offer to go on
+    $("panel").innerHTML=`<span class="tag">เตรียมตัว</span><div class="bubble"><p class="prompt big" style="font-size:clamp(64px,12vw,120px)">${tick?cd:"…"}</p><p class="ask">${st.count?`${st.count} ข้อ · `:""}กดกระดิ่งแย่งตอบ</p></div>`;
+    clear();$("ctl").innerHTML=tick?"":`<button class="btn" data-next>ข้อแรก</button>`;return;
   }
-  if(g.phase==="lobby"||!q){
+  if(st.phase==="lobby"||(!q&&st.phase!=="end")){
     $("panel").innerHTML=`<span class="tag">รอผู้เล่น</span><div class="bubble"><p class="prompt big">รหัสห้อง ${esc(code)}</p><p class="ask">สแกน QR ด้านข้างด้วยมือถือ ใส่ชื่อ แล้วรอพิธีกรเริ่มเกม</p></div>`;
-    $("opts").innerHTML="";$("status").textContent="";$("status").className="status";
-    $("ctl").innerHTML=`<button class="btn" data-start style="font-size:24px;padding:16px 44px">เริ่มเกม</button>${players.size?`<button class="btn alt" data-reset>ล้างคะแนน</button>`:""}`;return;
+    clear();$("ctl").innerHTML=`<button class="btn" data-start style="font-size:24px;padding:16px 44px">เริ่มเกม</button>${list.length?`<button class="btn alt" data-reset>ล้างคะแนน</button>`:""}`;return;
   }
-  if(g.phase==="end"){
+  if(st.phase==="end"){
     $("panel").innerHTML=`<span class="tag">จบเกม</span><div class="end"><h2>ผู้ชนะ</h2><div class="score">${list[0]?esc(list[0].name):"-"}</div><p class="ask">${list.slice(0,3).map((p,i)=>`อันดับ ${i+1}: ${esc(p.name)} (${p.score})`).join(" · ")}</p></div>`;
-    $("opts").innerHTML="";$("status").textContent="";
-    $("ctl").innerHTML=`<button class="btn" data-start>เริ่มรอบใหม่ (เก็บคะแนน)</button><button class="btn alt" data-reset>ล้างคะแนนเริ่มใหม่</button>`;return;
+    clear();$("ctl").innerHTML=`<button class="btn" data-start>เริ่มรอบใหม่ (เก็บคะแนน)</button><button class="btn alt" data-reset>ล้างคะแนนเริ่มใหม่</button>`;return;
   }
-  $("panel").innerHTML=`<span class="tag">${esc((q.sp?"ภาคล่าสุด · ":"")+(q.tag||CATNAME[q.c]))}</span><span class="qno">ข้อที่ ${g.n}${cfg.count?"/"+cfg.count:""}</span><div class="bubble"><p class="prompt${q.big?" big":""}">${esc(q.p)}</p><p class="ask">${esc(q.ask)}</p></div>`;
-  const rev=g.phase==="reveal";
-  $("opts").innerHTML=`<div class="answers">${q.o.map((o,j)=>{let c="ans";if(rev)c+=o.ok?" ok":" dim";else if(g.result&&g.result.pick===j&&!g.result.ok)c+=" no";return `<div class="${c}"><span class="k">${j+1}</span><span class="t">${esc(o.t)}</span>${o.e?`<span class="e">${esc(o.e)}</span>`:""}</div>`}).join("")}</div>`;
+  $("panel").innerHTML=`<span class="tag">${esc((q.sp?"ภาคล่าสุด · ":"")+(q.tag||CATNAME[q.c]))}</span><span class="qno">ข้อที่ ${st.q_no}${st.count?"/"+st.count:""}</span><div class="bubble"><p class="prompt${q.big?" big":""}">${esc(q.p)}</p><p class="ask">${esc(q.ask)}</p></div>`;
+  const rev=st.phase==="reveal",r=st.result;
+  $("opts").innerHTML=`<div class="answers">${q.o.map((o,j)=>`<div class="ans${rev?(o.ok?" ok":" dim"):""}"><span class="k">${j+1}</span><span class="t">${esc(o.t)}</span>${o.e?`<span class="e">${esc(o.e)}</span>`:""}</div>`).join("")}</div>`;
   let s="",cls="status";
-  const online=[...players.values()].filter(p=>p.conn).length;
-  if(g.phase==="open")s=cfg.style==="buzz"?(g.result&&!g.result.ok?`${g.result.name} ตอบผิด! คนอื่นกดกระดิ่งได้`:"รอกดกระดิ่ง…"):`ตอบแล้ว ${Object.keys(g.picks).length}/${online} คน`;
-  else if(g.phase==="locked"){s=`🔔 ${players.get(g.buzzer)?.name||""} กดก่อน! เลือกคำตอบในมือถือ หรือให้พิธีกรตัดสิน`;cls+=" buzz"}
-  else if(rev){s=cfg.style==="buzz"?(g.result?.ok?`${g.result.name} ตอบถูก +${cfg.pts}!`:"เฉลย: "+q.o.find(o=>o.ok).t):`ตอบถูก ${Object.values(g.picks).filter(pk=>q.o[pk.i].ok).length} คน · ${q.n}`}
+  if(st.phase==="open")s=r&&!r.ok?`${r.name} ตอบผิด! คนอื่นกดกระดิ่งได้`:"รอกดกระดิ่ง…";
+  else if(st.phase==="locked"){s=`🔔 ${nameOf(st.buzzer)} กดก่อน! ฟังคำตอบแล้วตัดสิน`;cls+=" buzz"}
+  else if(rev)s=r?.ok?`${r.name} ตอบถูก +${r.gain}!`:"เฉลย: "+q.o.find(o=>o.ok).t;
   $("status").textContent=s;$("status").className=cls;
-  $("ctl").innerHTML=g.phase==="locked"?`<button class="btn ok" data-judge="1">ถูก ✓</button><button class="btn" data-judge="0">ผิด ✗</button><button class="btn alt" data-reveal>เฉลยเลย</button>`
-    :g.phase==="open"?`<button class="btn alt" data-reveal>เฉลย</button><button class="btn alt" data-next>ข้ามข้อ</button>`
+  $("ctl").innerHTML=st.phase==="locked"?`<button class="btn ok" data-judge="1">ถูก ✓</button><button class="btn" data-judge="0">ผิด ✗</button><button class="btn alt" data-reveal>เฉลยเลย</button>`
+    :st.phase==="open"?`<button class="btn alt" data-reveal>เฉลย</button><button class="btn alt" data-next>ข้ามข้อ</button>`
     :`<button class="btn" data-next>${isLastQ()?"ดูผู้ชนะ":"ข้อต่อไป"}</button><button class="btn alt" data-end>จบเกม ดูผู้ชนะ</button>`;
 };
 document.addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b)return;
   if(b.dataset.set){const k=b.dataset.set;cfg[k]=typeof DEF[k]==="number"?+b.dataset.v:b.dataset.v;store.set("show-cfg",cfg);render()}
   else if(b.hasAttribute("data-spoil")){cfg.spoil=!cfg.spoil;store.set("show-cfg",cfg);render()}
+  else if(!st)return;
   else if(b.hasAttribute("data-start"))startGame();
   else if(b.hasAttribute("data-next"))nextQ();
-  else if(b.hasAttribute("data-reveal"))reveal();
-  else if(b.dataset.judge)judge(b.dataset.judge==="1",null);
-  else if(b.hasAttribute("data-end"))endGame();
-  else if(b.hasAttribute("data-reset")){if(confirm("ล้างคะแนนทุกคนเป็น 0?")){for(const p of players.values())p.score=0;for(const [id,p] of players)if(!p.conn)players.delete(id);save();stop();g.phase="lobby";g.i=-1;g.n=0;g.deck=[];render();broadcast()}}
-  else if(b.hasAttribute("data-newcode")){if(confirm("เปลี่ยนรหัสห้อง? ผู้เล่นทุกคนต้องสแกน QR ใหม่")){try{peer.destroy()}catch(x){}code=newCode();tries=0;open()}}
-  else if(b.dataset.adj){const p=players.get(b.dataset.adj);if(p){p.score+=+b.dataset.d;save();render();broadcast()}}
+  else if(b.hasAttribute("data-reveal"))act("reveal",{p_q_no:st.q_no});
+  else if(b.dataset.judge)act("judge",{p_q_no:st.q_no,p_ok:b.dataset.judge==="1"});
+  else if(b.hasAttribute("data-end")){stop();act("end_game")}
+  else if(b.hasAttribute("data-reset")){if(confirm("ล้างคะแนนทุกคนเป็น 0? ผู้เล่นที่หลุดจะถูกเอาออก")){stop();act("reset_room",{p_keep:online})}}
+  else if(b.hasAttribute("data-newcode")){if(confirm("เปลี่ยนรหัสห้อง? ผู้เล่นทุกคนต้องสแกน QR ใหม่")){stop();c.rpc("create_room").then(openRoom,()=>{$("net").textContent="เปิดห้องใหม่ไม่ได้ ลองอีกครั้ง"})}}
+  else if(b.dataset.adj)act("adjust_score",{p_user:b.dataset.adj,p_delta:+b.dataset.d});
 });
 document.addEventListener("change",e=>{if(e.target.id==="ser"){cfg.ser=e.target.value;store.set("show-cfg",cfg);render()}});
 document.addEventListener("keydown",e=>{
-  if(e.target.tagName==="SELECT"||e.target.tagName==="BUTTON"||e.ctrlKey||e.metaKey||e.altKey)return;
-  if(e.key===" "||e.key==="Enter"){if(g.phase==="reveal"){nextQ();e.preventDefault()}else if(g.phase==="lobby"){startGame();e.preventDefault()}}
+  if(!st||e.target.tagName==="SELECT"||e.target.tagName==="BUTTON"||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.key===" "||e.key==="Enter"){if(st.phase==="reveal"){nextQ();e.preventDefault()}else if(st.phase==="lobby"){startGame();e.preventDefault()}}
 });
-loadDeck().then(()=>{if(cfg.ser!=="all"&&!SER.includes(cfg.ser))cfg.ser="all";render();if(typeof Peer==="undefined")$("net").textContent="โหลดระบบเชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช";else open();},()=>{$("panel").innerHTML=`<div class="bubble"><p class="ask">โหลดคำถามไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่</p></div>`;$("below").innerHTML=`<div class="foot" style="justify-content:center"><button class="btn" onclick="location.reload()">ลองใหม่</button></div>`});
-window.__host={g,players,cfg}; // for automated tests
+loadDeck().then(async()=>{
+  if(cfg.ser!=="all"&&!SER.includes(cfg.ser))cfg.ser="all";
+  render();
+  if(typeof supabase==="undefined"){$("net").textContent="โหลดระบบเชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช";return}
+  try{
+    c=await showClient("sb-host");
+    const saved=store.get("show-code",null),s=saved&&await c.rpc("room_state",{p_code:saved});
+    openRoom(s&&s.is_host?saved:await c.rpc("create_room")); // a reload keeps the room and its scores
+  }catch(e){$("net").textContent="เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช"}
+},()=>{$("panel").innerHTML=`<div class="bubble"><p class="ask">โหลดคำถามไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่</p></div>`;$("ctl").innerHTML=`<button class="btn" onclick="location.reload()">ลองใหม่</button>`});
+window.__host={get st(){return st},get online(){return online},cfg}; // for automated tests
 }
 </script>
 </body>

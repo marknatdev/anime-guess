@@ -4,16 +4,17 @@ Static site on GitHub Pages with a Supabase backend: solo quiz (`index.html`), s
 
 - `questions.js` builds decks (`build`, `serQs`, `hintFor`). Call `loadDeck()` first: it fetches the built-in deck from the `solo_deck()` RPC and caches it in localStorage as a fallback. Uses the local Supabase on localhost and in Node, production elsewhere (production URL/key are placeholders until the project exists).
 - Built-in questions live in `supabase/migrations/` (tables mirror the old data shape). Change them with a new migration; table checks enforce three distinct distractors different from the answer.
-- Show mode still uses PeerJS (free cloud broker, STUN only) until milestone M2 moves it to Supabase. The host page is the authority and never sends the correct index to phones before reveal.
+- Show mode runs on Supabase (`supabase/migrations/*_show_rooms.sql`). Host and phones sign in anonymously (separate session keys `sb-host`/`sb-play`). All changes go through `security definer` RPCs (only the `authenticated` role may call them); tables are closed to clients. A trigger sends an empty `changed` broadcast on `room:CODE` and pages refetch `room_state()`, which never gives phones the options or answer before the reveal. Host RPCs take the current `q_no` so stale or double clicks do nothing. `show.js` has the shared client (`showClient`, `watchRoom`); presence shows who is online.
+- Phones are buzzer-only: the host reads the choices aloud and marks right or wrong.
 
-Roadmap (one milestone at a time, tests green before the next): M1 built-in deck in DB (done), M2 show mode on Supabase with buzzer-only phones, M3 question-set editor with Google login, M4 teams and steal rules, M5 host controls from a phone and the big screen only displays, M6 picture/music round using links.
+Roadmap (one milestone at a time, tests green before the next): M1 built-in deck in DB (done), M2 show mode on Supabase with buzzer-only phones (done), M3 question-set editor with Google login, M4 teams and steal rules, M5 host controls from a phone and the big screen only displays, M6 picture/music round using links.
 
 Commands:
 - `npx supabase start -x studio,imgproxy,vector,logflare,edge-runtime,storage-api,postgres-meta,mailpit,supavisor`: local Supabase in Docker (applies migrations)
 - `npm run serve`: local server on http://localhost:5177
-- `npm test`: deck checks and Playwright E2E (needs local Supabase, uses installed Chrome, needs internet for the PeerJS broker)
+- `npm test`: deck checks and Playwright E2E (needs local Supabase, uses installed Chrome, needs internet for the CDN scripts)
 - `npm run test:db`: pgTAP tests in `supabase/tests/`
-- `npx supabase db reset`: re-apply all migrations locally
+- `npx supabase db reset`: re-apply all migrations locally (after editing `supabase/config.jsonc`, run `npx supabase stop` then start instead)
 
 Rules:
 - Don't push to main (which deploys) before the production Supabase project exists and `questions.js` has its URL and publishable key.

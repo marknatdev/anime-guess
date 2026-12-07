@@ -25,3 +25,5 @@ Cloudflare Workers with Durable Objects and Firebase were considered. Cloudflare
 - The free plan allows 200 concurrent Realtime connections, enough for one show at a time.
 - Show mode now needs the Supabase project to be up. There is no peer-to-peer fallback.
 - Local development and tests run the Supabase stack in Docker (`supabase start`).
+- Clients learn about changes from an empty broadcast that a database trigger sends with `realtime.send` on a public topic, then refetch the state through an RPC. The topic can be guessed, but the ping carries no data, so what each caller sees is still decided by the RPC (M2).
+- Production needs anonymous sign-ins turned on in the dashboard (local config already has it).
