@@ -147,7 +147,7 @@ h1 .mark{background:var(--red);color:#fff;padding:2px 12px 4px;border:3px solid 
 .msg{min-height:1.5em;font-weight:700}
 .msg.no{color:var(--red)}
 .msg.ok{color:var(--grn)}
-.qed .row b{white-space:nowrap}
+.qed .row b{white-space:nowrap;min-width:max-content}
 /* teams */
 .tdot{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-radius:3px;flex:none}
 .t1{background:#e5232c}.t2{background:#2563eb}.t3{background:#16a34a}.t4{background:#ffd21f}
@@ -156,3 +156,25 @@ h1 .mark{background:var(--red);color:#fff;padding:2px 12px 4px;border:3px solid 
 .board select.mini{max-width:7em;font-size:13px}
 .board li{flex-wrap:wrap}
 .board .nm{min-width:5em}
+/* picture/music questions: the picture unblurs over 20s and holds while someone answers; music hides under a cover until the reveal */
+.media{display:flex;flex-wrap:nowrap;gap:14px;justify-content:center;align-items:flex-start;margin-top:14px}
+.media:empty{display:none}
+.media .pic{flex:0 1 auto;min-width:0;border:3px solid var(--line);border-radius:10px;overflow:hidden;background:var(--soft)}
+.media .pic img{display:block;max-width:100%;max-height:42vh}
+.media .pic p{margin:0;padding:18px}
+.media.blur .pic img{animation:unblur 20s linear forwards}
+.media.hold .pic img{animation-play-state:paused}
+.media.rev .pic img{animation:none;filter:none}
+@keyframes unblur{from{filter:blur(36px)}to{filter:blur(0)}}
+.tune{flex:none;position:relative;width:360px;max-width:100%;aspect-ratio:16/9;border:3px solid var(--line);border-radius:10px;overflow:hidden}
+.tune iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.tune .cover{position:absolute;inset:0;z-index:1;display:grid;place-items:center;text-align:center;padding:14px;background:var(--ink);color:var(--bg);font:600 26px "Mitr",sans-serif}
+.media.rev .tune:not(.file) .cover{display:none}
+.tune.file{aspect-ratio:auto}.tune.file .cover{position:static}
+.thumb{display:block;max-width:220px;max-height:160px;border:2px solid var(--line);border-radius:8px;margin:10px 0}
+.chk{display:flex;gap:8px;align-items:center;font-weight:700;min-height:44px}
+.chk input{width:22px;height:22px;accent-color:var(--red)}
+.media-f{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}
+@media (max-width:600px){.media-f{grid-template-columns:1fr}}
+@media (max-width:700px){.media{flex-wrap:wrap}}
+.hint.keep{display:block}

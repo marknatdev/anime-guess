@@ -28,7 +28,10 @@
 const $=id=>document.getElementById(id);
 let c=null,me=null,sets=[],ed=null,dirty=false;
 const say=(t,ok)=>{$("msg").textContent=t||"";$("msg").className="msg"+(t?(ok?" ok":" no"):"")};
-const blank=()=>({kind:"mc",prompt:"",answer:"",distractors:["","",""],note:""});
+const blank=()=>({kind:"mc",prompt:"",answer:"",distractors:["","",""],note:"",image:"",audio:"",start:"",plain:false});
+// "1:23" or "83" as seconds; null when blank, NaN when unreadable
+const secs=s=>{s=String(s??"").trim();if(!s)return null;const m=s.match(/^(?:(\d+):)?(\d+)$/);return m?(+m[1]||0)*60+ +m[2]:NaN};
+const badLink=s=>s.trim()&&!/^https:\/\/[^\s"'<>]+$/.test(s.trim());
 const loadList=async()=>{sets=await c.rpc("list_sets");ed=null;dirty=false;render()};
 
 const problem=()=>{
@@ -42,6 +45,8 @@ const problem=()=>{
       if(ds.some(d=>!d))return n+"ใส่ตัวเลือกผิดให้ครบ 3 ช่อง";
       if(new Set([q.answer.trim(),...ds]).size<4)return n+"ตัวเลือกห้ามซ้ำกัน และห้ามซ้ำกับคำตอบที่ถูก";
     }
+    if(badLink(q.image)||badLink(q.audio))return n+"ลิงก์ต้องขึ้นต้นด้วย https:// และไม่มีช่องว่าง";
+    if(Number.isNaN(secs(q.start))||secs(q.start)>36000)return n+"เวลาเริ่มเพลงใส่เป็น นาที:วินาที เช่น 1:23";
   }
 };
 
@@ -51,6 +56,8 @@ const qCard=(q,i,last)=>`<section class="card" data-q="${i}"><div class="row"><b
   <label class="fld"><span>คำถาม</span><textarea data-f="prompt" data-i="${i}" maxlength="500">${esc(q.prompt)}</textarea></label>
   <label class="fld"><span>คำตอบที่ถูก</span><input data-f="answer" data-i="${i}" maxlength="200" value="${esc(q.answer)}"></label>
   ${q.kind==="mc"?`<div class="d3">${q.distractors.map((d,j)=>`<label class="fld"><span>ตัวเลือกผิด ${j+1}</span><input data-f="d${j}" data-i="${i}" maxlength="200" value="${esc(d)}"></label>`).join("")}</div>`:`<p class="hint" style="margin:0">ผู้เล่นตอบด้วยปาก พิธีกรตัดสินว่าถูกหรือผิด</p>`}
+  <div class="media-f"><label class="fld"><span>ลิงก์รูป (ไม่บังคับ)</span><input type="url" data-f="image" data-i="${i}" maxlength="1000" placeholder="https://…" value="${esc(q.image||"")}"></label><label class="chk"><input type="checkbox" data-f="plain" data-i="${i}"${q.plain?" checked":""}>ไม่เบลอรูป</label></div>
+  <div class="media-f"><label class="fld"><span>ลิงก์เพลง YouTube หรือไฟล์เสียง (ไม่บังคับ)</span><input type="url" data-f="audio" data-i="${i}" maxlength="1000" placeholder="https://youtu.be/…" value="${esc(q.audio||"")}"></label><label class="fld"><span>เริ่มที่ (นาที:วินาที)</span><input data-f="start" data-i="${i}" maxlength="8" inputmode="numeric" placeholder="0:00" value="${esc(q.start??"")}"></label></div>
   <label class="fld"><span>หมายเหตุตอนเฉลย (ไม่บังคับ)</span><input data-f="note" data-i="${i}" maxlength="500" value="${esc(q.note||"")}"></label></section>`;
 
 const render=()=>{
@@ -61,6 +68,7 @@ const render=()=>{
     return;
   }
   $("app").innerHTML=`<label class="fld"><span>ชื่อชุดคำถาม</span><input id="title" maxlength="80" value="${esc(ed.title)}"></label>
+    <p class="hint keep">รูปและเพลงใช้ลิงก์: รูปต้องเป็นลิงก์ไปที่ไฟล์รูปโดยตรง (ลิงก์ Google Drive ใช้ไม่ได้) · เพลงใช้ลิงก์ YouTube หรือไฟล์ mp3 บางคลิปเจ้าของปิดการฝังไว้ จะเล่นบนจอใหญ่ไม่ได้ ลองเปิดจอใหญ่ดูก่อนวันจริง</p>
     <div class="qed">${ed.questions.map((q,i)=>qCard(q,i,i===ed.questions.length-1)).join("")||`<p class="ask">ยังไม่มีคำถาม กด "เพิ่มข้อ"</p>`}</div>
     <div class="acts"><button class="btn alt" data-add>เพิ่มข้อ</button><button class="btn" data-save>บันทึก</button><button class="btn alt" data-back>กลับ</button></div>`;
 };
@@ -70,7 +78,7 @@ document.addEventListener("input",e=>{
   const el=e.target,i=+el.dataset.i,f=el.dataset.f;dirty=true;
   if(el.id==="title")ed.title=el.value;
   else if(f&&f[0]==="d")ed.questions[i].distractors[+f[1]]=el.value;
-  else if(f)ed.questions[i][f]=el.value;
+  else if(f)ed.questions[i][f]=el.type==="checkbox"?el.checked:el.value;
 });
 document.addEventListener("click",async e=>{
   const b=e.target.closest("button");if(!b||b.disabled)return;
@@ -79,7 +87,7 @@ document.addEventListener("click",async e=>{
     if(b.hasAttribute("data-login"))await loginGoogle(c);
     else if(b.hasAttribute("data-logout")){if(dirty&&!confirm("ยังไม่ได้บันทึก ออกจากระบบเลยไหม?"))return;await c.sb.auth.signOut();me=null;ed=null;dirty=false;say("");render()}
     else if(b.hasAttribute("data-new")){ed={id:null,title:"",questions:[blank()]};dirty=false;say("");render();$("title").focus()}
-    else if(d.open){ed=await c.rpc("get_set",{p_id:d.open});ed.questions.forEach(q=>{q.distractors=q.distractors||["","",""];q.note=q.note||""});dirty=false;say("");render()}
+    else if(d.open){ed=await c.rpc("get_set",{p_id:d.open});ed.questions.forEach(q=>{q.distractors=q.distractors||["","",""];q.note=q.note||"";q.image=q.image||"";q.audio=q.audio||"";q.start=q.start==null?"":`${Math.floor(q.start/60)}:${String(q.start%60).padStart(2,"0")}`});dirty=false;say("");render()}
     else if(d.del){const s=sets.find(x=>x.id===d.del);if(confirm(`ลบชุด "${s.title}"? กู้คืนไม่ได้`)){await c.rpc("delete_set",{p_id:d.del});await loadList();say("ลบแล้ว",true)}}
     else if(d.kind){qs[+d.i].kind=d.kind;dirty=true;render()}
     else if(d.up){const i=+d.up;[qs[i-1],qs[i]]=[qs[i],qs[i-1]];dirty=true;render()}
@@ -90,7 +98,7 @@ document.addEventListener("click",async e=>{
     else if(b.hasAttribute("data-save")){
       const p=problem();if(p)return say(p);
       b.disabled=true;
-      ed.id=await c.rpc("save_set",{p_id:ed.id,p_title:ed.title,p_questions:qs.map(q=>({kind:q.kind,prompt:q.prompt,answer:q.answer,distractors:q.kind==="mc"?q.distractors:null,note:q.note}))});
+      ed.id=await c.rpc("save_set",{p_id:ed.id,p_title:ed.title,p_questions:qs.map(q=>({kind:q.kind,prompt:q.prompt,answer:q.answer,distractors:q.kind==="mc"?q.distractors:null,note:q.note,image:q.image,audio:q.audio,start:secs(q.start),plain:!!q.plain}))});
       dirty=false;b.disabled=false;say("บันทึกแล้ว",true);
     }
   }catch(err){b.disabled=false;say("ทำรายการไม่สำเร็จ: "+(err.message||err))}

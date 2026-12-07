@@ -20,6 +20,7 @@
     <main>
       <div class="timer" id="timer"><i id="bar"></i></div>
       <section class="panel" id="panel" aria-live="polite"><div class="bubble"><p class="ask">กำลังโหลด…</p></div></section>
+      <div class="media" id="media"></div>
       <div id="opts"></div>
       <p class="status" id="status" aria-live="assertive"></p>
     </main>
@@ -42,6 +43,7 @@
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="questions.js"></script>
 <script src="show.js"></script>
+<script src="media.js"></script>
 <script>
 {
 // The big screen (CONTEXT: Big screen): display only, no login. Its secret key reads the options but never the
@@ -54,10 +56,32 @@ let c=null,st=null,online=[],cd=0,tick=null;
 let ac=null;
 const beep=(f,d,type="square",v=.15)=>{try{if(!ac)return;const o=ac.createOscillator(),gn=ac.createGain();o.type=type;o.frequency.value=f;gn.gain.setValueAtTime(v,ac.currentTime);gn.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(gn).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}};
 const sfx={buzz:()=>{beep(880,.35);setTimeout(()=>beep(1175,.45),120)},ok:()=>{beep(660,.15,"sine",.25);setTimeout(()=>beep(990,.3,"sine",.25),140)},no:()=>beep(160,.5,"sawtooth",.2)};
-document.addEventListener("click",()=>{try{ac=ac||new AudioContext();ac.resume();$("snd").hidden=true}catch(e){}});
+document.addEventListener("click",()=>{try{ac=ac||new AudioContext();ac.resume();$("snd").hidden=true}catch(e){}
+  if(media&&st&&(st.phase==="open"||st.phase==="reveal"))media.player?.play()}); // music was blocked until this tap
+
+/* ---------- picture and music: built once per question, outside render(), so state changes never restart them ---------- */
+let media=null;
+const syncMedia=prev=>{
+  const plan=mediaPlan(prev,st),q=st.question,box=$("media");
+  if(plan.load){
+    media?.player?.stop();media=null;box.innerHTML="";box.className="media";
+    if(plan.key!==null&&(q.img||q.au)){
+      box.innerHTML=(q.img?`<div class="pic"><img alt="ภาพประกอบคำถาม" referrerpolicy="no-referrer" src="${esc(q.img)}"></div>`:"")
+        +(q.au?`<div class="tune${ytOf(q.au)?"":" file"}"><div class="cover">🎵 ฟังเพลงแล้วทาย</div></div>`:"");
+      if(q.img&&!q.plain)box.classList.add("blur");
+      const img=box.querySelector("img");if(img)img.onerror=()=>{img.parentNode.innerHTML="<p>โหลดรูปไม่ได้</p>"};
+      const cover=box.querySelector(".cover");
+      media={player:q.au?mediaPlayer(box.querySelector(".tune"),q,()=>{cover.textContent="เล่นเพลงไม่ได้ (เจ้าของคลิปปิดการฝัง หรือลิงก์เสีย)"}):null};
+    }
+  }
+  if(!media)return;
+  box.classList.toggle("hold",st.phase==="locked");box.classList.toggle("rev",st.phase==="reveal");
+  if(plan.restart)media.player?.restart();else if(plan.run!=="stop")media.player?.[plan.run]();
+};
 
 const onState=s=>{
   const prev=st;st=s;
+  syncMedia(prev);
   if(prev&&s.phase==="count"&&prev.phase!=="count"){ // count along with the host's 3-2-1
     clearInterval(tick);cd=3;beep(520,.15,"sine",.2);
     tick=setInterval(()=>{cd--;beep(cd?520:880,.15,"sine",.2);if(cd<=0){clearInterval(tick);tick=null}render()},1000);
@@ -106,7 +130,7 @@ const render=()=>{
     onPresence:ids=>{online=ids;render()},
     onError:()=>{$("net").textContent="โหลดสถานะห้องไม่ได้ ตรวจอินเทอร์เน็ต"}});
 })().catch(()=>{$("net").textContent="เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช"});
-window.__screen={get st(){return st}}; // for automated tests
+window.__screen={get st(){return st},get media(){return media}}; // for automated tests
 }
 </script>
 </body>

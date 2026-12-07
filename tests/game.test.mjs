@@ -8,6 +8,7 @@ import {chromium} from "playwright";
 
 const require = createRequire(import.meta.url);
 const data = require("../questions.js");
+const media = require("../media.js");
 let BASE = process.env.BASE, server, browser;
 
 before(async () => {
@@ -253,6 +254,13 @@ test("question sets: an allowlisted host writes a set with both kinds of questio
   assert.equal(await p.locator('[data-f="d0"][data-i="1"]').count(), 0, "open questions have no options");
   await p.fill('[data-f="prompt"][data-i="1"]', "ผลปีศาจของลูฟี่ชื่ออะไร");
   await p.fill('[data-f="answer"][data-i="1"]', "ยางยืด");
+  await p.fill('[data-f="image"][data-i="1"]', "http://img.example/a.png");
+  await p.click("[data-save]");
+  assert.match(await p.locator("#msg").innerText(), /ข้อ 2: ลิงก์ต้องขึ้นต้นด้วย https/);
+  await p.fill('[data-f="image"][data-i="1"]', "https://img.example/a.png");
+  await p.check('[data-f="plain"][data-i="1"]');
+  await p.fill('[data-f="audio"][data-i="1"]', "https://youtu.be/abcdefghijk");
+  await p.fill('[data-f="start"][data-i="1"]', "1:23");
   await p.click("[data-save]");
   await p.waitForSelector("#msg.ok");
   await p.click("[data-back]");
@@ -260,6 +268,8 @@ test("question sets: an allowlisted host writes a set with both kinds of questio
   await p.click("[data-open]");
   assert.equal(await p.inputValue('[data-f="d2"][data-i="0"]'), "อุซป", "saved as written");
   assert.equal(await p.locator('[data-kind="open"][data-i="1"]').getAttribute("aria-pressed"), "true");
+  assert.equal(await p.inputValue('[data-f="start"][data-i="1"]'), "1:23", "the start time reads back");
+  assert.ok(await p.isChecked('[data-f="plain"][data-i="1"]'));
   assert.deepEqual(p.errors, []);
 });
 
@@ -449,4 +459,82 @@ test("big screen: a wrong key shows nothing; a second device on the host's accou
   await two.click("[data-start]");
   await one.waitForFunction(() => window.__host.st.phase === "open", null, {timeout: 15000});
   for (const p of [one, two, bad]) assert.deepEqual(p.errors, []);
+});
+
+test("media links: YouTube ids and start times, and when the big screen plays, pauses and restarts", () => {
+  assert.deepEqual(media.ytOf("https://youtu.be/abcdefghijk?t=1m23s"), {id: "abcdefghijk", t: 83});
+  assert.deepEqual(media.ytOf("https://www.youtube.com/watch?v=abcdefghijk&t=90"), {id: "abcdefghijk", t: 90});
+  assert.deepEqual(media.ytOf("https://music.youtube.com/watch?v=abcdefghijk"), {id: "abcdefghijk", t: 0});
+  assert.deepEqual(media.ytOf("https://youtube.com/shorts/abcdefghijk"), {id: "abcdefghijk", t: 0});
+  for (const u of ["https://files.example/song.mp3", "https://youtube.com/watch?v=short", "not a link"]) assert.equal(media.ytOf(u), null, u);
+  const q = {p: "Q", au: "https://youtu.be/abcdefghijk"}, s = (phase, q_no = 1, media_seq = 0, question = q) => ({phase, q_no, media_seq, question});
+  const plan = (a, b) => media.mediaPlan(a, b);
+  assert.deepEqual(plan(null, s("open")), {load: true, key: 1, restart: false, run: "play"}, "a new question loads and plays");
+  assert.deepEqual(plan(s("open"), s("locked")), {load: false, key: 1, restart: false, run: "pause"}, "a buzz pauses");
+  assert.equal(plan(s("locked"), s("locked")).run, "pause", "a wrong answer passed down the queue stays paused");
+  assert.equal(plan(s("locked"), s("open")).run, "play", "buzzing reopens: play on");
+  assert.equal(plan(s("open"), s("reveal")).run, "play", "plays on at the reveal");
+  assert.equal(plan(s("reveal"), s("reveal", 1, 1)).restart, true, "the host's replay restarts");
+  assert.equal(plan(s("reveal", 1, 1), s("open", 2, 1)).load, true, "the next question replaces the media");
+  assert.deepEqual(plan(s("reveal"), s("end")), {load: true, key: null, restart: false, run: "stop"}, "the end stops it");
+  assert.equal(plan(null, s("count", 0, 0, null)).run, "stop", "nothing plays in the countdown");
+});
+
+// Fake media hosts for the big screen: a 1x1 picture, a second of silence and a YouTube API that records its calls.
+const fakeMedia = async p => {
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+  const n = 8000, wav = Buffer.alloc(44 + n * 2);
+  wav.write("RIFF", 0); wav.writeUInt32LE(36 + n * 2, 4); wav.write("WAVEfmt ", 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(16000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write("data", 36); wav.writeUInt32LE(n * 2, 40);
+  await p.context().route("https://media.test/**", r => r.fulfill(r.request().url().endsWith(".png") ? {contentType: "image/png", body: png} : {contentType: "audio/wav", body: wav}));
+  await p.context().route("https://www.youtube.com/iframe_api", r => r.fulfill({contentType: "text/javascript", body: `
+    window.YT = {Player: class { constructor(el, o) { window.__yt = {o, calls: []}; setTimeout(() => o.events.onReady({target: this})); }
+      playVideo() { __yt.calls.push("play"); } pauseVideo() { __yt.calls.push("pause"); } seekTo(t) { __yt.calls.push("seek " + t); } destroy() { __yt.calls.push("destroy"); } }};
+    onYouTubeIframeAPIReady();`}));
+};
+
+test("picture/music round: the picture unblurs, music pauses on a buzz and plays at the reveal, phones get neither", async () => {
+  const acct = await account();
+  await acct.rpc("save_set", {p_id: null, p_title: "รอบภาพและเพลง", p_questions: [
+    {kind: "open", prompt: "ภาพนี้จากเรื่องอะไร", answer: "เรื่องหนึ่ง", image: "https://media.test/pic.png", audio: "https://media.test/song.wav"},
+    {kind: "open", prompt: "เพลงนี้จากเรื่องอะไร", answer: "เรื่องสอง", image: "https://media.test/pic.png", plain: true, audio: "https://youtu.be/abcdefghijk?t=30"}]});
+  await acct.rpc("create_room", {}); // the account is shared with earlier tests: start from an empty room, which my_room() picks up
+  const {host, a, screen} = await startShow(acct.session);
+  await fakeMedia(screen);
+  await screen.click("#snd"); // the venue taps once to allow sound
+  await host.selectOption("#src", {label: "รอบภาพและเพลง (2 ข้อ)"});
+  await host.click("[data-start]");
+  await screen.waitForFunction(() => window.__screen.st.phase === "open" && window.__screen.st.q_no === 1, null, {timeout: 10000});
+  const playing = () => screen.waitForFunction(() => document.querySelector("#media audio")?.paused === false);
+  await playing();
+  assert.equal(await screen.locator("#media.blur .pic img").count(), 1, "the picture starts blurred");
+  assert.equal(await host.locator("img.thumb").count(), 1, "the host sees the picture");
+  const pst = await a.evaluate(() => window.__play.st.question);
+  assert.ok(!("img" in pst) && !("au" in pst), "the phone gets no links");
+
+  await a.click("[data-buzz]");
+  await screen.waitForFunction(() => window.__screen.st.phase === "locked");
+  await screen.waitForFunction(() => document.querySelector("#media audio").paused && document.querySelector("#media").classList.contains("hold"));
+  await host.click('[data-judge="0"]');
+  await screen.waitForFunction(() => window.__screen.st.phase === "open");
+  await playing();
+  await screen.evaluate(() => { const p = window.__screen.media.player, r = p.restart; window.__restarts = 0; p.restart = () => { window.__restarts++; r(); }; });
+  await host.click("[data-replay]");
+  await screen.waitForFunction(() => window.__restarts === 1);
+  await host.click("[data-reveal]");
+  await screen.waitForFunction(() => window.__screen.st.phase === "reveal" && document.querySelector("#media").classList.contains("rev"));
+  await playing();
+
+  await host.click("[data-next]");
+  await screen.waitForFunction(() => window.__screen.st.q_no === 2 && window.__yt?.calls.includes("play"));
+  assert.equal(await screen.locator("#media audio").count(), 0, "the last question's music is gone");
+  assert.deepEqual([await screen.evaluate(() => window.__yt.o.videoId), await screen.evaluate(() => window.__yt.o.playerVars.start)], ["abcdefghijk", 30]);
+  assert.equal(await screen.locator("#media.blur").count(), 0, "a plain picture is not blurred");
+  assert.ok(await screen.locator(".tune .cover").isVisible(), "the video is covered");
+  await a.click("[data-buzz]");
+  await screen.waitForFunction(() => window.__yt.calls.at(-1) === "pause");
+  await host.click("[data-reveal]");
+  await screen.waitForFunction(() => window.__screen.st.phase === "reveal" && window.__yt.calls.at(-1) === "play");
+  assert.ok(!(await screen.locator(".tune .cover").isVisible()), "the reveal uncovers the video");
+  for (const p of [host, a, screen]) assert.deepEqual(p.errors, []);
 });

@@ -35,8 +35,8 @@ insert into t select public.save_set(null, ' Show 1 ', '[
   {"kind":"mc","prompt":"Q1","answer":"A","distractors":["B","C","D"],"note":""},
   {"kind":"open","prompt":"Q2","answer":"Luffy","note":"captain"}]');
 select is(public.get_set((select id from t))::jsonb, jsonb_build_object('id', (select id from t), 'title', 'Show 1', 'questions',
-  '[{"kind":"mc","prompt":"Q1","answer":"A","distractors":["B","C","D"],"note":null},
-    {"kind":"open","prompt":"Q2","answer":"Luffy","distractors":null,"note":"captain"}]'::jsonb), 'the set reads back as saved');
+  '[{"kind":"mc","prompt":"Q1","answer":"A","distractors":["B","C","D"],"note":null,"image":null,"audio":null,"start":null,"plain":false},
+    {"kind":"open","prompt":"Q2","answer":"Luffy","distractors":null,"note":"captain","image":null,"audio":null,"start":null,"plain":false}]'::jsonb), 'the set reads back as saved');
 select is((public.list_sets()->0->>'count')::int, 2, 'list_sets counts the questions');
 select throws_ok($$ select public.save_set((select id from t), 'x', '[{"kind":"mc","prompt":"Q","answer":"A","distractors":["A","B","C"]}]') $$,
   '23514', null, 'a distractor equal to the answer is refused');
