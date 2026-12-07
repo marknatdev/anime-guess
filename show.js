@@ -4,13 +4,35 @@
 /* Host-side pages share "sb-host" (one Google login for host, sets and admin); phones use "sb-play",
    so one browser can be host and player at once. anon=false leaves a visitor signed out. */
 const showClient=async(storageKey,anon=true)=>{
+  const g=googleReply(); // read before supabase-js looks at the URL
   const sb=supabase.createClient(DB.url,DB.key,{auth:{storageKey}});
+  if(g){const {error}=await sb.auth.signInWithIdToken({provider:"google",token:g.token,nonce:g.nonce});
+    if(error){console.error(error);alert("เข้าสู่ระบบด้วย Google ไม่สำเร็จ ลองใหม่อีกครั้ง")}}
   let {data:{session}}=await sb.auth.getSession();
   if(!session&&anon){const r=await sb.auth.signInAnonymously();if(r.error)throw r.error;session=r.data.session}
   const rpc=async(fn,args)=>{const {data,error}=await sb.rpc(fn,args);if(error)throw error;return data};
   return {sb,rpc,uid:session?.user.id,anonymous:!session||session.user.is_anonymous};
 };
-const loginGoogle=c=>c.sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.href.split("#")[0]}});
+/* Google login sends Google's ID token straight back to this page (OpenID implicit flow) and signs in to Supabase with it,
+   so Google's account chooser names this site instead of the Supabase project. Each page that has a login button
+   (host, sets, admin) is a redirect URI of the OAuth client GOOGLE_ID. Supabase checks the token's nonce. */
+const GOOGLE_ID="138342388285-k54mdm2otv8jqlela92ik5vpjsr4eg58.apps.googleusercontent.com";
+const rand=()=>btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24))));
+const loginGoogle=async()=>{
+  const nonce=rand(),state=rand();
+  const hashed=[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(nonce)))].map(b=>b.toString(16).padStart(2,"0")).join("");
+  sessionStorage.setItem("google-login",JSON.stringify({nonce,state}));
+  location.assign("https://accounts.google.com/o/oauth2/v2/auth?"+new URLSearchParams({client_id:GOOGLE_ID,response_type:"id_token",
+    scope:"openid email profile",redirect_uri:location.origin+location.pathname,nonce:hashed,state,prompt:"select_account"}));
+};
+// Google's reply in the URL hash: {token, nonce} when it answers the login this tab started, else null. Clears the hash.
+const googleReply=()=>{
+  const h=new URLSearchParams(location.hash.slice(1));
+  if(!h.has("id_token")&&!h.has("error"))return null;
+  history.replaceState(null,"",location.href.split("#")[0]);
+  const saved=JSON.parse(sessionStorage.getItem("google-login")||"null");sessionStorage.removeItem("google-login");
+  return saved&&h.has("id_token")&&h.get("state")===saved.state?{token:h.get("id_token"),nonce:saved.nonce}:null; // error = cancelled
+};
 /* Login line for host-side pages; me is the me() result, or null when signed out or anonymous. */
 const whoHtml=me=>me?.email?`<span>${esc(me.email)}${me.allowed?"":" · บัญชีนี้ยังไม่ได้รับสิทธิ์ ติดต่อผู้ดูแล"}</span><button class="mini" data-logout>ออกจากระบบ</button>`
   :`<button class="btn alt" data-login>เข้าสู่ระบบด้วย Google</button>`;

@@ -273,6 +273,27 @@ test("question sets: an allowlisted host writes a set with both kinds of questio
   assert.deepEqual(p.errors, []);
 });
 
+test("Google login asks Google for an ID token back to the page, and a cancelled login changes nothing", async () => {
+  const p = await page();
+  let asked = null;
+  await p.context().route("https://accounts.google.com/**", r => {
+    asked = new URL(r.request().url());
+    // Google's reply when the user backs out of the chooser
+    r.fulfill({status: 302, headers: {location: `${BASE}/sets.html#error=access_denied&state=${encodeURIComponent(asked.searchParams.get("state"))}`}});
+  });
+  await p.goto(BASE + "/sets.html");
+  await p.click("[data-login]");
+  await p.waitForSelector("[data-login]"); // back, still signed out
+  const q = Object.fromEntries(asked.searchParams);
+  assert.equal(q.response_type, "id_token");
+  assert.equal(q.scope, "openid email profile");
+  assert.equal(q.redirect_uri, BASE + "/sets.html");
+  assert.match(q.nonce, /^[0-9a-f]{64}$/, "Google gets the SHA-256 of the nonce");
+  assert.equal(new URL(p.url()).hash, "", "the reply is cleared from the address bar");
+  assert.equal(await p.evaluate(() => sessionStorage.getItem("google-login")), null);
+  assert.deepEqual(p.errors, []);
+});
+
 test("question sets: only allowlisted accounts edit, only admins manage the allowlist", async () => {
   const anon = await page();
   await anon.goto(BASE + "/sets.html");
