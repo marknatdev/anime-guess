@@ -26,7 +26,7 @@ const mediaPlan=(prev,st)=>{
 const audioPlayer=(box,url,start,onErr)=>{
   const a=new Audio(url+(start?"#t="+start:""));a.preload="auto";a.onerror=()=>onErr("file");box.append(a);
   const play=()=>a.play().catch(()=>{}); // before the tap that allows sound this fails; the tap plays again
-  return {el:a,play,pause:()=>a.pause(),restart:()=>{a.currentTime=start;play()},stop:()=>{a.pause();a.remove()}};
+  return {el:a,play,pause:()=>a.pause(),restart:()=>{a.currentTime=start},stop:()=>{a.pause();a.remove()}};
 };
 let ytApi=null;
 const loadYT=()=>ytApi||=new Promise(res=>{
@@ -40,12 +40,14 @@ const ytPlayer=(box,id,start,onErr)=>{
   loadYT().then(()=>{if(gone)return;
     p=new YT.Player(div,{width:480,height:270,videoId:id, // the player needs at least 200x200 on the page
       playerVars:{start,playsinline:1,rel:0,controls:0,disablekb:1},
-      events:{onReady:()=>{ready=true;apply()},onError:e=>onErr(e.data)}})});
+      events:{onReady:()=>{ready=true;apply()},onError:e=>onErr(e.data),onAutoplayBlocked:()=>onErr("blocked")}})});
   return {play:()=>{want="play";apply()},pause:()=>{want="pause";apply()},
-    restart:()=>{want="play";if(ready){p.seekTo(start,true);apply()}},
+    restart:()=>{if(ready)p.seekTo(start,true);apply()}, // a paused player stays paused after a seek
+    state:()=>p?.getPlayerState?.(), // 1 = playing
     stop:()=>{gone=true;try{p?.destroy()}catch(e){}div.remove()}};
 };
-// The player for a question's music, or null. onErr gets YouTube's error code (101/150: embedding is off) or "file".
+// The player for a question's music, or null. onErr gets YouTube's error code (101/150: embedding is off), "file" or "blocked" (no tap yet).
+// restart only goes back to the start; play/pause decide whether it runs.
 const mediaPlayer=(box,q,onErr)=>{
   if(!q.au)return null;
   const yt=ytOf(q.au);

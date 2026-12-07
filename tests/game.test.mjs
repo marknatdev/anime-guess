@@ -515,12 +515,16 @@ test("picture/music round: the picture unblurs, music pauses on a buzz and plays
   await a.click("[data-buzz]");
   await screen.waitForFunction(() => window.__screen.st.phase === "locked");
   await screen.waitForFunction(() => document.querySelector("#media audio").paused && document.querySelector("#media").classList.contains("hold"));
+  await host.click("[data-replay]");
+  await screen.waitForFunction(() => window.__screen.st.media_seq === 1);
+  assert.ok(await screen.evaluate(() => document.querySelector("#media audio").paused), "a replay while someone answers stays paused");
   await host.click('[data-judge="0"]');
   await screen.waitForFunction(() => window.__screen.st.phase === "open");
   await playing();
   await screen.evaluate(() => { const p = window.__screen.media.player, r = p.restart; window.__restarts = 0; p.restart = () => { window.__restarts++; r(); }; });
   await host.click("[data-replay]");
   await screen.waitForFunction(() => window.__restarts === 1);
+  await playing();
   await host.click("[data-reveal]");
   await screen.waitForFunction(() => window.__screen.st.phase === "reveal" && document.querySelector("#media").classList.contains("rev"));
   await playing();

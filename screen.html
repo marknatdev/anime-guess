@@ -71,12 +71,15 @@ const syncMedia=prev=>{
       if(q.img&&!q.plain)box.classList.add("blur");
       const img=box.querySelector("img");if(img)img.onerror=()=>{img.parentNode.innerHTML="<p>โหลดรูปไม่ได้</p>"};
       const cover=box.querySelector(".cover");
-      media={player:q.au?mediaPlayer(box.querySelector(".tune"),q,()=>{cover.textContent="เล่นเพลงไม่ได้ (เจ้าของคลิปปิดการฝัง หรือลิงก์เสีย)"}):null};
+      media={player:q.au?mediaPlayer(box.querySelector(".tune"),q,e=>{
+        if(e==="blocked"){$("snd").hidden=false;return} // the venue has not tapped yet: ask again
+        cover.textContent="เล่นเพลงไม่ได้ (เจ้าของคลิปปิดการฝัง หรือลิงก์เสีย)";cover.parentNode.classList.add("bad")}):null};
     }
   }
   if(!media)return;
   box.classList.toggle("hold",st.phase==="locked");box.classList.toggle("rev",st.phase==="reveal");
-  if(plan.restart)media.player?.restart();else if(plan.run!=="stop")media.player?.[plan.run]();
+  if(plan.restart)media.player?.restart();
+  if(plan.run!=="stop")media.player?.[plan.run]();
 };
 
 const onState=s=>{
