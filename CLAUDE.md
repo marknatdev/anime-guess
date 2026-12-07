@@ -17,5 +17,5 @@ Commands:
 - `npx supabase db reset`: re-apply all migrations locally (after editing `supabase/config.jsonc`, run `npx supabase stop` then start instead)
 
 Rules:
-- Don't push to main (which deploys) before the production Supabase project exists and `questions.js` has its URL and publishable key.
+- Don't push to main (which deploys) before the production Supabase project exists and `questions.js` has its URL and publishable key. The owner also sets in the dashboard: anonymous sign-ins on, an anonymous sign-in rate limit high enough for a whole venue behind one IP, and Realtime allowing public channels.
 - Tests never touch the production database.

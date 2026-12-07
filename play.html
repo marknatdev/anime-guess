@@ -26,7 +26,7 @@ const $=id=>document.getElementById(id);
 const store={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let name=store.get("show-name","");
 let room=(new URLSearchParams(location.search).get("room")||store.get("show-room","")||"").toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,6);
-let c=null,watch=null,st=null,online=false,msg="";
+let c=null,watch=null,st=null,online=false,msg="",rejoining=false;
 
 const joinForm=()=>{
   $("app").innerHTML=`<form class="join" id="jf"><label for="rc">รหัสห้อง</label><input id="rc" autocomplete="off" autocapitalize="characters" maxlength="6" required value="${esc(room)}"><label for="nm">ชื่อที่จะโชว์บนจอ</label><input id="nm" maxlength="24" required value="${esc(name)}"><button class="btn" type="submit">เข้าร่วม</button><p class="hint" id="jmsg">${esc(msg)}</p></form>`;
@@ -51,6 +51,7 @@ const join=async()=>{
   watch=watchRoom(c,room,{me:{name},
     onState:s=>{
       if(!s){msg="ห้องนี้ปิดไปแล้ว";leave();return}
+      if(!s.players.some(p=>p.id===s.me)){if(!rejoining){rejoining=true;c.rpc("join_room",{p_code:room,p_name:name}).catch(()=>{}).finally(()=>{rejoining=false})}} // the host's reset dropped us while asleep
       if(s.phase==="reveal"&&st?.phase!=="reveal"&&navigator.vibrate)navigator.vibrate(s.result?.user===s.me&&s.result.ok?[60,40,60]:200);
       st=s;render();
     },
@@ -85,7 +86,7 @@ document.addEventListener("click",e=>{
   if(b.hasAttribute("data-buzz")){
     if(navigator.vibrate)navigator.vibrate(80);
     b.disabled=true;b.textContent="ส่งแล้ว!";
-    c.rpc("buzz",{p_code:room,p_q_no:st.q_no}).catch(()=>{b.disabled=false;b.textContent="ส่งไม่สำเร็จ กดอีกครั้ง"});
+    c.rpc("buzz",{p_code:room,p_q_no:st.q_no}).then(ok=>{if(!ok)watch.refresh()}).catch(()=>{b.disabled=false;b.textContent="ส่งไม่สำเร็จ กดอีกครั้ง"});
   }
   else if(b.hasAttribute("data-leave"))leave();
 });

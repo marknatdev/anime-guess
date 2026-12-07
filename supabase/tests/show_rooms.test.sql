@@ -1,5 +1,5 @@
 begin;
-select plan(24);
+select plan(28);
 
 insert into auth.users (id) values
   ('00000000-0000-0000-0000-00000000000a'), -- host
@@ -71,6 +71,16 @@ select is(public.room_state((select code from t))->>'answer', 'right', 'phones g
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
 select public.next_question((select code from t), 1, '{"p":"P2","o":[{"t":"x","ok":true}]}');
 select is(public.next_question((select code from t), 2, '{"p":"P3"}'), 'end', 'the game ends after the chosen count');
+
+-- only the host adjusts or resets; a reset keeps the listed players at 0 and drops the rest
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+select throws_ok($$ select public.adjust_score((select code from t), '00000000-0000-0000-0000-00000000000b', 500) $$, '42501', null, 'a player cannot change scores');
+select throws_ok($$ select public.reset_room((select code from t), '{}') $$, '42501', null, 'a player cannot reset the room');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select public.reset_room((select code from t), '{00000000-0000-0000-0000-00000000000c}');
+select is((public.room_state((select code from t))->'players')::jsonb,
+  '[{"id":"00000000-0000-0000-0000-00000000000c","name":"บี","score":0}]', 'reset keeps B at 0 and drops A');
+select is(public.room_state((select code from t))->>'phase', 'lobby', 'reset goes back to the lobby');
 
 select * from finish();
 rollback;

@@ -232,7 +232,7 @@
       // Number of SMS messages that can be sent per hour. Requires auth.sms to be enabled.
       "sms_sent": 30,
       // Number of anonymous sign-ins that can be made per hour per IP address. Requires enable_anonymous_sign_ins = true.
-      "anonymous_users": 1000, // local only: every Playwright context signs in fresh
+      "anonymous_users": 1000, // raised for tests (every Playwright context signs in fresh); `supabase config push` would send this to production too, so pick that value on purpose
       // Number of sessions that can be refreshed in a 5 minute interval per IP address.
       "token_refresh": 150,
       // Number of sign up and sign-in requests that can be made in a 5 minute interval per IP address (excludes anonymous users).

@@ -26,4 +26,4 @@ Cloudflare Workers with Durable Objects and Firebase were considered. Cloudflare
 - Show mode now needs the Supabase project to be up. There is no peer-to-peer fallback.
 - Local development and tests run the Supabase stack in Docker (`supabase start`).
 - Clients learn about changes from an empty broadcast that a database trigger sends with `realtime.send` on a public topic, then refetch the state through an RPC. The topic can be guessed, but the ping carries no data, so what each caller sees is still decided by the RPC (M2).
-- Production needs anonymous sign-ins turned on in the dashboard (local config already has it).
+- Production needs, in the dashboard: anonymous sign-ins on; an anonymous sign-in rate limit above the default 30 per hour per IP, because a venue's Wi-Fi puts every contestant behind one IP; and Realtime allowing public channels.
