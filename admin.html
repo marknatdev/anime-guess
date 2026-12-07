@@ -58,7 +58,7 @@ const field=([name,label,type])=>{
   if(type==="choices")return `<div class="d3">${[0,1,2].map(j=>`<label class="fld"><span>${label} ${j+1}</span><input name="d${j}" required value="${esc(v?.[j]??"")}"></label>`).join("")}</div>`;
   if(type==="bool")return `<label class="row"><input type="checkbox" name="${name}"${v?" checked":""}> ${label}</label>`;
   const locked=name==="key"&&edit.id!==undefined;
-  return `<label class="fld"><span>${label}</span><input name="${name}" value="${esc(v??"")}"${name==="emoji"?"":" required"}${locked?" readonly":""}></label>`;
+  return `<label class="fld"><span>${label}</span><input name="${name}" value="${esc(v??"")}"${name==="emoji"?"":" required"}${name==="key"?` pattern="[a-z0-9_]{2,40}" title="a-z, 0-9 หรือ _ ยาว 2-40 ตัว"`:""}${locked?" readonly":""}></label>`;
 };
 const deckView=()=>{
   if(!deck)return `<p class="ask">กำลังโหลดคำถาม…</p>`;

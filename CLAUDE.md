@@ -19,5 +19,5 @@ Commands:
 
 Rules:
 - E2E tests only edit throwaway rows (`zz_test_*` series, `@example.test` accounts) and clean them up; the local database is not reset between runs.
-- Don't push to main (which deploys) before the production Supabase project exists and `questions.js` has its URL and publishable key. The owner also sets in the dashboard: a Google OAuth client with the site in the redirect URLs, the email/password provider off (docs/adr/0005), the first admin's row in `allowed_emails`, anonymous sign-ins on, an anonymous sign-in rate limit high enough for a whole venue behind one IP, and Realtime allowing public channels.
+- Don't push to main (which deploys) before the production Supabase project exists and `questions.js` has its URL and publishable key. The owner also sets in the dashboard: a Google OAuth client with the site in the redirect URLs, the email/password provider off (docs/adr/0005; never `supabase config push` the local `config.jsonc` as-is), the first admin's row in `allowed_emails`, anonymous sign-ins on, an anonymous sign-in rate limit high enough for a whole venue behind one IP, and Realtime allowing public channels.
 - Tests never touch the production database.

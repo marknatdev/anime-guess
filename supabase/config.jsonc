@@ -251,6 +251,8 @@
     // },
 
     "email": {
+      // Local only: tests sign up with auto-confirmed email/password accounts. Production must turn this provider off
+      // (docs/adr/0005): with it on, anyone could register an allowlisted address. Never `supabase config push` this file as-is.
       // Allow/disallow the email provider. When false, users can't sign up or sign in with email.
       // To block new signups only, set enable_signup = false under [auth] instead.
       "enabled": true,

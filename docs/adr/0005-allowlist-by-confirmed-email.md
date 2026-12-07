@@ -15,6 +15,6 @@ Hosts log in with Google to write question sets, and only allowlisted accounts m
 
 ## Consequences
 
-- If email/password sign-up were left on in production, anyone could register an allowlisted address without proving they own it. Turning that provider off is part of the production setup.
+- If email/password sign-up were left on in production, anyone could register an allowlisted address without proving they own it. Turning that provider off is part of the production setup, and `supabase/config.jsonc` (which keeps it on, auto-confirmed, for tests) must never be pushed to production with `supabase config push` as-is.
 - The Google button itself is not exercised by the tests.
 - A host who logs in on `host.html` gets a new room, because the room belongs to the account that opened it.
