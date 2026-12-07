@@ -1,0 +1,16 @@
+# Free Supabase projects pause after a week without requests. Read the built-in deck twice a week so the show never finds the database asleep.
+# Read-only: solo_deck() changes nothing. The publishable key is public (it is also in questions.js).
+name: keep-alive
+on:
+  schedule:
+    - cron: "17 3 * * 1,4"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -fsS -o /dev/null -w "%{http_code}\n" -X POST \
+            -H "apikey: sb_publishable_cNxJ_AxbwSe7GfeZ9dibiA_c9_dtd3M" \
+            -H "Content-Type: application/json" -d '{}' \
+            https://noiaxubuvqtzmpsroyfp.supabase.co/rest/v1/rpc/solo_deck
