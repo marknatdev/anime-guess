@@ -13,7 +13,7 @@
 <div class="wrap" style="max-width:1280px">
   <header>
     <h1><span class="mark">ทาย</span>อนิเมะ <small style="font-size:.5em">จอพิธีกร</small></h1>
-    <p class="nav"><a href="index.html">เล่นคนเดียว</a></p>
+    <p class="nav"><a href="index.html">เล่นคนเดียว</a><a href="sets.html">ชุดคำถาม</a></p>
   </header>
   <div class="opts" id="setup"></div>
   <div class="show">
@@ -49,9 +49,9 @@
 // The room and its rules live in Supabase (docs/adr/0002). This page builds the deck, shows the question and judges.
 const $=id=>document.getElementById(id);
 const store={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const DEF={cat:"all",ser:"all",spoil:true,count:10,pts:100,pen:50};
+const DEF={src:"builtin",shuffle:false,cat:"all",ser:"all",spoil:true,count:10,pts:100,pen:50};
 const cfg={...DEF,...store.get("show-cfg",{})};
-let c=null,code=null,room=null,st=null,online=[],deck=[],di=-1,cd=0,tick=null;
+let c=null,me=null,mysets=[],code=null,room=null,st=null,online=[],deck=[],di=-1,cd=0,tick=null;
 
 /* ---------- sound ---------- */
 let ac=null;
@@ -93,15 +93,29 @@ const nameOf=id=>st.players.find(p=>p.id===id)?.name||"";
 /* ---------- game ---------- */
 const stop=()=>{if(tick){clearInterval(tick);tick=null}};
 const isLastQ=()=>st.count>0&&st.q_no>=st.count;
+const useSet=()=>cfg.src!=="builtin";
+// A host's set as questions in the shape build() makes. Open questions carry only the answer.
+const fromSet=async id=>{
+  const s=await c.rpc("get_set",{p_id:id});
+  const qs=s.questions.map(q=>({tag:s.title,p:q.prompt,ask:"",n:q.note||"",open:q.kind==="open",
+    o:q.kind==="open"?[{t:q.answer,ok:true}]:shuf([{t:q.answer,ok:true},...q.distractors.map(t=>({t,ok:false}))])}));
+  return cfg.shuffle?shuf(qs):qs;
+};
+const fail=t=>{$("status").textContent=t;$("status").className="status"};
 const startGame=async()=>{ // 3-2-1 countdown, then question 1
-  stop();deck=build(cfg.cat,cfg.ser,cfg.spoil);di=-1;
-  await act("start_game",{p_pts:cfg.pts,p_pen:cfg.pen,p_count:cfg.count});
+  stop();di=-1;
+  try{deck=useSet()?await fromSet(cfg.src):build(cfg.cat,cfg.ser,cfg.spoil)}catch(e){return fail("โหลดชุดคำถามไม่ได้ ลองอีกครั้ง")}
+  if(!deck.length)return fail("ชุดนี้ยังไม่มีคำถาม");
+  await act("start_game",{p_pts:cfg.pts,p_pen:cfg.pen,p_count:useSet()?deck.length:cfg.count});
   cd=3;const step=()=>{beep(cd?520:880,.15,"sine",.2);render()};
   step();tick=setInterval(()=>{if(--cd<=0){stop();nextQ()}else step()},1000);
 };
 const nextQ=async()=>{
   stop();
-  if(di+1>=deck.length){deck=build(cfg.cat,cfg.ser,cfg.spoil);di=-1} // shortcut: after a host reload the deck is rebuilt, so a question may repeat
+  if(useSet()){
+    if(!deck.length){try{deck=await fromSet(cfg.src)}catch(e){return fail("โหลดชุดคำถามไม่ได้ ลองอีกครั้ง")}di=st.q_no-1} // after a host reload an in-order set carries on where it was
+    if(di+1>=deck.length)return act("end_game");
+  }else if(di+1>=deck.length){deck=build(cfg.cat,cfg.ser,cfg.spoil);di=-1} // shortcut: after a host reload the deck is rebuilt, so a question may repeat
   await act("next_question",{p_q_no:st.q_no,p_question:deck[++di]});
 };
 
@@ -111,9 +125,10 @@ const render=()=>{
   $("setup").hidden=!edit;
   if(edit){
     const grp=(key,label,list)=>`<div class="grp"><span>${label}</span>${list.map(([v,l])=>`<button class="chip" data-set="${key}" data-v="${v}" aria-pressed="${String(cfg[key])===String(v)}">${l}</button>`).join("")}</div>`;
-    $("setup").innerHTML=`<div class="grp"><label for="ser">เรื่อง</label><select id="ser" class="chip sel"><option value="all">ทุกเรื่อง</option>${SER.map(k=>`<option value="${k}"${cfg.ser===k?" selected":""}>${esc(TT[k][0])}</option>`).join("")}</select><button class="chip" data-spoil aria-pressed="${cfg.spoil}">${cfg.spoil?"รวมภาคล่าสุด":"ไม่เอาภาคล่าสุด"}</button></div>`
+    const src=`<div class="grp"><label for="src">ชุดคำถาม</label><select id="src" class="chip sel"><option value="builtin">คำถามในตัว</option>${mysets.map(x=>`<option value="${x.id}"${cfg.src===x.id?" selected":""}>${esc(x.title)} (${x.count} ข้อ)</option>`).join("")}</select>${me?.email?`<span>${esc(me.email)}${me.allowed?"":" (ยังไม่ได้รับสิทธิ์)"}</span><button class="mini" data-logout>ออกจากระบบ</button>`:`<button class="chip" data-login>เข้าสู่ระบบเพื่อใช้ชุดของคุณ</button>`}</div>`;
+    $("setup").innerHTML=src+(useSet()?`<div class="grp"><button class="chip" data-shuffle aria-pressed="${cfg.shuffle}">${cfg.shuffle?"สลับลำดับข้อ":"เรียงตามที่เขียน"}</button></div>`:`<div class="grp"><label for="ser">เรื่อง</label><select id="ser" class="chip sel"><option value="all">ทุกเรื่อง</option>${SER.map(k=>`<option value="${k}"${cfg.ser===k?" selected":""}>${esc(TT[k][0])}</option>`).join("")}</select><button class="chip" data-spoil aria-pressed="${cfg.spoil}">${cfg.spoil?"รวมภาคล่าสุด":"ไม่เอาภาคล่าสุด"}</button></div>`
       +(cfg.ser==="all"?grp("cat","หมวด",CATS):"")
-      +grp("count","จำนวนข้อ",[[5,"5"],[10,"10"],[20,"20"],[30,"30"],[0,"ไม่จำกัด"]])
+      +grp("count","จำนวนข้อ",[[5,"5"],[10,"10"],[20,"20"],[30,"30"],[0,"ไม่จำกัด"]]))
       +grp("pts","ตอบถูกได้",[[100,"100"],[200,"200"],[500,"500"]])
       +grp("pen","ตอบผิดเสีย",[[0,"0"],[50,"50"],[100,"100"]]);
   }
@@ -137,13 +152,13 @@ const render=()=>{
     $("panel").innerHTML=`<span class="tag">จบเกม</span><div class="end"><h2>ผู้ชนะ</h2><div class="score">${list[0]?esc(list[0].name):"-"}</div><p class="ask">${list.slice(0,3).map((p,i)=>`อันดับ ${i+1}: ${esc(p.name)} (${p.score})`).join(" · ")}</p></div>`;
     clear();$("ctl").innerHTML=`<button class="btn" data-start>เริ่มรอบใหม่ (เก็บคะแนน)</button><button class="btn alt" data-reset>ล้างคะแนนเริ่มใหม่</button>`;return;
   }
-  $("panel").innerHTML=`<span class="tag">${esc((q.sp?"ภาคล่าสุด · ":"")+(q.tag||CATNAME[q.c]))}</span><span class="qno">ข้อที่ ${st.q_no}${st.count?"/"+st.count:""}</span><div class="bubble"><p class="prompt${q.big?" big":""}">${esc(q.p)}</p><p class="ask">${esc(q.ask)}</p></div>`;
+  $("panel").innerHTML=`<span class="tag">${esc((q.sp?"ภาคล่าสุด · ":"")+(q.tag||CATNAME[q.c]))}</span><span class="qno">ข้อที่ ${st.q_no}${st.count?"/"+st.count:""}</span><div class="bubble"><p class="prompt${q.big?" big":""}">${esc(q.p)}</p><p class="ask">${esc(q.ask||"")}</p></div>`;
   const rev=st.phase==="reveal",r=st.result;
-  $("opts").innerHTML=`<div class="answers">${q.o.map((o,j)=>`<div class="ans${rev?(o.ok?" ok":" dim"):""}"><span class="k">${j+1}</span><span class="t">${esc(o.t)}</span>${o.e?`<span class="e">${esc(o.e)}</span>`:""}</div>`).join("")}</div>`;
+  $("opts").innerHTML=q.open?(rev?`<div class="answers"><div class="ans ok"><span class="k">✓</span><span class="t">${esc(q.o[0].t)}</span></div></div>`:""):`<div class="answers">${q.o.map((o,j)=>`<div class="ans${rev?(o.ok?" ok":" dim"):""}"><span class="k">${j+1}</span><span class="t">${esc(o.t)}</span>${o.e?`<span class="e">${esc(o.e)}</span>`:""}</div>`).join("")}</div>`;
   let s="",cls="status";
   if(st.phase==="open")s=r&&!r.ok?`${r.name} ตอบผิด! คนอื่นกดกระดิ่งได้`:"รอกดกระดิ่ง…";
   else if(st.phase==="locked"){s=`🔔 ${nameOf(st.buzzer)} กดก่อน! ฟังคำตอบแล้วตัดสิน`;cls+=" buzz"}
-  else if(rev)s=r?.ok?`${r.name} ตอบถูก +${r.gain}!`:"เฉลย: "+q.o.find(o=>o.ok).t;
+  else if(rev)s=(r?.ok?`${r.name} ตอบถูก +${r.gain}!`:"เฉลย: "+q.o.find(o=>o.ok).t)+(q.open&&q.n?" · "+q.n:"");
   $("status").textContent=s;$("status").className=cls;
   $("ctl").innerHTML=st.phase==="locked"?`<button class="btn ok" data-judge="1">ถูก ✓</button><button class="btn" data-judge="0">ผิด ✗</button><button class="btn alt" data-reveal>เฉลยเลย</button>`
     :st.phase==="open"?`<button class="btn alt" data-reveal>เฉลย</button><button class="btn alt" data-next>ข้ามข้อ</button>`
@@ -153,6 +168,9 @@ document.addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b)return;
   if(b.dataset.set){const k=b.dataset.set;cfg[k]=typeof DEF[k]==="number"?+b.dataset.v:b.dataset.v;store.set("show-cfg",cfg);render()}
   else if(b.hasAttribute("data-spoil")){cfg.spoil=!cfg.spoil;store.set("show-cfg",cfg);render()}
+  else if(b.hasAttribute("data-shuffle")){cfg.shuffle=!cfg.shuffle;store.set("show-cfg",cfg);render()}
+  else if(b.hasAttribute("data-login"))loginGoogle(c); // the Google account opens its own room on return
+  else if(b.hasAttribute("data-logout"))c.sb.auth.signOut().then(()=>location.reload());
   else if(!st)return;
   else if(b.hasAttribute("data-start"))startGame();
   else if(b.hasAttribute("data-next"))nextQ();
@@ -163,7 +181,7 @@ document.addEventListener("click",e=>{
   else if(b.hasAttribute("data-newcode")){if(confirm("เปลี่ยนรหัสห้อง? ผู้เล่นทุกคนต้องสแกน QR ใหม่")){stop();c.rpc("create_room").then(openRoom,()=>{$("net").textContent="เปิดห้องใหม่ไม่ได้ ลองอีกครั้ง"})}}
   else if(b.dataset.adj)act("adjust_score",{p_user:b.dataset.adj,p_delta:+b.dataset.d});
 });
-document.addEventListener("change",e=>{if(e.target.id==="ser"){cfg.ser=e.target.value;store.set("show-cfg",cfg);render()}});
+document.addEventListener("change",e=>{if(e.target.id==="ser"||e.target.id==="src"){cfg[e.target.id]=e.target.value;store.set("show-cfg",cfg);render()}});
 document.addEventListener("keydown",e=>{
   if(!st||e.target.tagName==="SELECT"||e.target.tagName==="BUTTON"||e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.key===" "||e.key==="Enter"){if(st.phase==="reveal"){nextQ();e.preventDefault()}else if(st.phase==="lobby"){startGame();e.preventDefault()}}
@@ -174,6 +192,8 @@ loadDeck().then(async()=>{
   if(typeof supabase==="undefined"){$("net").textContent="โหลดระบบเชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช";return}
   try{
     c=await showClient("sb-host");
+    if(!c.anonymous){me=await c.rpc("me");if(me.allowed)mysets=await c.rpc("list_sets")}
+    if(useSet()&&!mysets.some(x=>x.id===cfg.src))cfg.src="builtin";
     const saved=store.get("show-code",null),s=saved&&await c.rpc("room_state",{p_code:saved});
     openRoom(s&&s.is_host?saved:await c.rpc("create_room")); // a reload keeps the room and its scores
   }catch(e){$("net").textContent="เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช"}

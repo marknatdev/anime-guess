@@ -18,7 +18,36 @@ before(async () => {
   }
   browser = await chromium.launch({channel: process.env.PW_CHANNEL || "chrome"});
 });
-after(async () => { await browser?.close(); server?.kill(); });
+after(async () => {
+  await browser?.close(); server?.kill();
+  // drop the allowlist rows test accounts added
+  await fetch(data.DB.url + "/rest/v1/allowed_emails?email=like.*%40example.test", {method: "DELETE", headers: {apikey: LOCAL_SECRET}});
+});
+
+// The local stack's secret key, read from `supabase status`: GitHub push protection rejects the key in commits. Tests only ever talk to localhost.
+const LOCAL_SECRET = JSON.parse(require("node:child_process").execSync("npx supabase status -o json", {stdio: ["ignore", "pipe", "ignore"]}).toString().replace(/^[^{]*/, "")).SECRET_KEY;
+// An email/password account on the local stack stands in for a Google login (docs/adr/0005).
+const account = async ({allowed = true, admin = false} = {}) => {
+  const email = `t${Date.now()}${Math.random().toString(36).slice(2, 7)}@example.test`;
+  const r = await fetch(data.DB.url + "/auth/v1/signup", {method: "POST", headers: {apikey: data.DB.key, "content-type": "application/json"}, body: JSON.stringify({email, password: "test-password-1"})});
+  const session = await r.json();
+  assert.ok(session.access_token, JSON.stringify(session));
+  if (allowed) {
+    const a = await fetch(data.DB.url + "/rest/v1/allowed_emails", {method: "POST", headers: {apikey: LOCAL_SECRET, "content-type": "application/json"}, body: JSON.stringify({email, is_admin: admin})});
+    assert.equal(a.status, 201, await a.text());
+  }
+  const rpc = async (fn, args) => {
+    const res = await fetch(`${data.DB.url}/rest/v1/rpc/${fn}`, {method: "POST", headers: {apikey: data.DB.key, authorization: "Bearer " + session.access_token, "content-type": "application/json"}, body: JSON.stringify(args)});
+    assert.ok(res.ok, await res.clone().text());
+    return res.json();
+  };
+  return {email, session, rpc};
+};
+const signedIn = async (session, p) => {
+  p = p || await page();
+  await p.addInitScript(s => localStorage.setItem("sb-host", s), JSON.stringify(session));
+  return p;
+};
 
 const page = async () => {
   const ctx = await browser.newContext();
@@ -96,9 +125,10 @@ test("solo game falls back to the cached deck when the database is down", async 
   assert.deepEqual(p.errors, []);
 });
 
-const startShow = async () => {
+const startShow = async session => {
   const host = await page();
   await host.addInitScript(() => { if (!sessionStorage.wiped) { localStorage.clear(); sessionStorage.wiped = 1; } });
+  if (session) await signedIn(session, host);
   await host.goto(BASE + "/host.html");
   await host.waitForFunction(() => /พร้อม/.test(document.getElementById("net").textContent) && window.__host.st, null, {timeout: 20000});
   const code = await host.locator("#code").innerText();
@@ -180,4 +210,91 @@ test("show mode: host and player reloads keep the room, players and scores", asy
   await a.waitForSelector("[data-buzz]:not([disabled])");
   assert.equal(await host.evaluate(() => window.__host.st.players.length), 2);
   for (const p of [host, a, b]) assert.deepEqual(p.errors, []);
+});
+
+test("question sets: an allowlisted host writes a set with both kinds of question", async () => {
+  const {session} = await account();
+  const p = await signedIn(session);
+  await p.goto(BASE + "/sets.html");
+  await p.click("[data-new]");
+  await p.fill("#title", "รอบพิเศษ");
+  await p.fill('[data-f="prompt"][data-i="0"]', "ใครคือกัปตันหมวกฟาง");
+  await p.fill('[data-f="answer"][data-i="0"]', "ลูฟี่");
+  await p.fill('[data-f="d0"][data-i="0"]', "โซโล");
+  await p.fill('[data-f="d1"][data-i="0"]', "ซันจิ");
+  await p.fill('[data-f="d2"][data-i="0"]', "ลูฟี่");
+  await p.click("[data-save]");
+  assert.match(await p.locator("#msg").innerText(), /ข้อ 1: ตัวเลือกห้ามซ้ำ/);
+  await p.fill('[data-f="d2"][data-i="0"]', "อุซป");
+  await p.click("[data-add]");
+  await p.click('[data-kind="open"][data-i="1"]');
+  assert.equal(await p.locator('[data-f="d0"][data-i="1"]').count(), 0, "open questions have no options");
+  await p.fill('[data-f="prompt"][data-i="1"]', "ผลปีศาจของลูฟี่ชื่ออะไร");
+  await p.fill('[data-f="answer"][data-i="1"]', "ยางยืด");
+  await p.click("[data-save]");
+  await p.waitForSelector("#msg.ok");
+  await p.click("[data-back]");
+  assert.match(await p.locator("#sets").innerText(), /รอบพิเศษ\s*2 ข้อ/);
+  await p.click("[data-open]");
+  assert.equal(await p.inputValue('[data-f="d2"][data-i="0"]'), "อุซป", "saved as written");
+  assert.equal(await p.locator('[data-kind="open"][data-i="1"]').getAttribute("aria-pressed"), "true");
+  assert.deepEqual(p.errors, []);
+});
+
+test("question sets: only allowlisted accounts edit, only admins manage the allowlist", async () => {
+  const anon = await page();
+  await anon.goto(BASE + "/sets.html");
+  await anon.waitForSelector("[data-login]");
+  assert.equal(await anon.locator("[data-new]").count(), 0, "signed-out visitors get no editor");
+  const stranger = await account({allowed: false});
+  const s = await signedIn(stranger.session);
+  await s.goto(BASE + "/sets.html");
+  await s.waitForSelector("text=บัญชีนี้ยังสร้างชุดคำถามไม่ได้");
+  const host = await account();
+  const h = await signedIn(host.session);
+  await h.goto(BASE + "/admin.html");
+  await h.waitForSelector("text=หน้านี้สำหรับผู้ดูแลเท่านั้น");
+  const admin = await account({admin: true});
+  const a = await signedIn(admin.session);
+  await a.goto(BASE + "/admin.html");
+  await a.fill("#em", stranger.email);
+  await a.click("#add button[type=submit]");
+  await a.waitForSelector(`#emails li:has-text("${stranger.email}")`);
+  await s.reload();
+  await s.waitForSelector("[data-new]");
+  a.once("dialog", d => d.accept());
+  await a.click(`[data-rm="${stranger.email}"]`);
+  await a.waitForSelector(`#emails li:has-text("${stranger.email}")`, {state: "detached"});
+  for (const p of [anon, s, h, a]) assert.deepEqual(p.errors, []);
+});
+
+test("show mode: host plays their own set in order; an open answer shows only at the reveal", async () => {
+  const acct = await account();
+  await acct.rpc("save_set", {p_id: null, p_title: "ชุดทดสอบ", p_questions: [
+    {kind: "mc", prompt: "ข้อแรก", answer: "ถูก", distractors: ["ผิด1", "ผิด2", "ผิด3"]},
+    {kind: "open", prompt: "ข้อสอง", answer: "คำตอบลับ", note: "โน้ต"}]});
+  const {host, a} = await startShow(acct.session);
+  await host.selectOption("#src", {label: "ชุดทดสอบ (2 ข้อ)"});
+  await host.click("[data-start]");
+  await host.waitForFunction(() => window.__host.st.phase === "open" && window.__host.st.q_no === 1, null, {timeout: 10000});
+  assert.match(await host.locator(".prompt").innerText(), /ข้อแรก/);
+  assert.equal(await host.locator(".ans").count(), 4);
+  assert.match(await host.locator(".qno").innerText(), /1\/2/);
+  await host.click("[data-reveal]");
+  await host.click("[data-next]");
+  await host.waitForFunction(() => window.__host.st.phase === "open" && window.__host.st.q_no === 2);
+  assert.equal(await host.locator(".ans").count(), 0, "no answer on the big screen before the reveal");
+  await a.waitForFunction(() => window.__play.st.q_no === 2);
+  const st = await a.evaluate(() => window.__play.st);
+  assert.equal(st.question.p, "ข้อสอง");
+  assert.equal(st.question.o, undefined, "the phone gets no answer");
+  assert.equal(st.answer, null);
+  await host.click("[data-reveal]");
+  assert.match(await host.locator(".ans.ok").innerText(), /คำตอบลับ/);
+  assert.match(await host.locator("#status").innerText(), /โน้ต/);
+  await a.waitForFunction(() => window.__play.st.phase === "reveal");
+  assert.match(await a.locator(".big-msg").innerText(), /คำตอบลับ/);
+  await host.click("[data-next]");
+  await host.waitForFunction(() => window.__host.st.phase === "end");
+  for (const p of [host, a]) assert.deepEqual(p.errors, []);
 });

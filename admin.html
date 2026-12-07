@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ทายอนิเมะ · ผู้ดูแล</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;600&family=Noto+Sans+Thai:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span class="mark">ทาย</span>อนิเมะ <small style="font-size:.5em">ผู้ดูแล</small></h1>
+    <p class="nav"><a href="index.html">เล่นคนเดียว</a><a href="host.html">จอพิธีกร</a><a href="sets.html">ชุดคำถาม</a></p>
+  </header>
+  <div class="who" id="who"></div>
+  <main id="app"><p class="ask">กำลังโหลด…</p></main>
+  <p class="msg" id="msg" aria-live="polite"></p>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
+<script src="questions.js"></script>
+<script src="show.js"></script>
+<script>
+{
+// Admins only (CONTEXT: Admin). The first admin is added by the owner in the Supabase dashboard.
+const $=id=>document.getElementById(id);
+let c=null,me=null,emails=[];
+const say=(t,ok)=>{$("msg").textContent=t||"";$("msg").className="msg"+(t?(ok?" ok":" no"):"")};
+const load=async()=>{emails=await c.rpc("list_allowed");render()};
+const render=()=>{
+  $("who").innerHTML=whoHtml(me);
+  if(!me?.admin){$("app").innerHTML=`<p class="big-msg">${me?.email?"หน้านี้สำหรับผู้ดูแลเท่านั้น":"เข้าสู่ระบบด้วย Google ด้วยบัญชีผู้ดูแล"}</p>`;return}
+  const mine=me.email.toLowerCase();
+  $("app").innerHTML=`<section class="card"><h3>บัญชีที่ใช้งานได้</h3>
+    <p class="hint">อีเมล Google ในรายการนี้สร้างชุดคำถามได้ ผู้ดูแลจัดการรายการนี้ได้ด้วย</p>
+    <form class="row" id="add" style="margin:12px 0"><label class="fld grow"><span>อีเมล Google</span><input id="em" type="email" required autocomplete="off"></label>
+      <button class="chip" type="button" id="isadm" aria-pressed="false">ผู้ดูแล</button><button class="btn" type="submit">เพิ่ม</button></form>
+    <ul class="list" id="emails">${emails.map(x=>`<li><span class="grow">${esc(x.email)} <small>${x.admin?"ผู้ดูแล":"พิธีกร"}</small></span>${x.email===mine?`<small>บัญชีของคุณ</small>`:`<button class="mini" data-role="${esc(x.email)}" data-admin="${!x.admin}">${x.admin?"ลดเป็นพิธีกร":"ตั้งเป็นผู้ดูแล"}</button><button class="mini" data-rm="${esc(x.email)}" aria-label="เอา ${esc(x.email)} ออก">เอาออก</button>`}</li>`).join("")}</ul></section>`;
+};
+document.addEventListener("submit",async e=>{
+  if(e.target.id!=="add")return;
+  e.preventDefault();
+  try{await c.rpc("allow_email",{p_email:$("em").value,p_admin:$("isadm").getAttribute("aria-pressed")==="true"});say("เพิ่มแล้ว",true);await load()}
+  catch(err){say("เพิ่มไม่สำเร็จ: "+err.message)}
+});
+document.addEventListener("click",async e=>{
+  const b=e.target.closest("button");if(!b)return;
+  try{
+    if(b.id==="isadm")b.setAttribute("aria-pressed",String(b.getAttribute("aria-pressed")!=="true"));
+    else if(b.hasAttribute("data-login"))await loginGoogle(c);
+    else if(b.hasAttribute("data-logout")){await c.sb.auth.signOut();me=null;say("");render()}
+    else if(b.dataset.role){await c.rpc("allow_email",{p_email:b.dataset.role,p_admin:b.dataset.admin==="true"});say("เปลี่ยนสิทธิ์แล้ว",true);await load()}
+    else if(b.dataset.rm){if(confirm(`เอา ${b.dataset.rm} ออก? บัญชีนี้จะเข้าถึงชุดคำถามของตัวเองไม่ได้จนกว่าจะเพิ่มกลับ`)){await c.rpc("disallow_email",{p_email:b.dataset.rm});say("เอาออกแล้ว",true);await load()}}
+  }catch(err){say("ทำรายการไม่สำเร็จ: "+err.message)}
+});
+(async()=>{
+  if(typeof supabase==="undefined")return say("โหลดระบบเชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช");
+  c=await showClient("sb-host",false);
+  if(c.uid&&!c.anonymous)me=await c.rpc("me");
+  if(me?.admin)await load();else render();
+})().catch(()=>say("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช"));
+}
+</script>
+</body>
+</html>

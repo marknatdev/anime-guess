@@ -127,3 +127,24 @@ h1 .mark{background:var(--red);color:#fff;padding:2px 12px 4px;border:3px solid 
 .big-msg.ok{color:var(--grn)}.big-msg.no{color:var(--red)}
 @media(max-width:600px){.ans.gone{display:none}}
 .show .ans .t{font-size:clamp(17px,1.8vw,24px)}
+/* question-set editor and admin pages */
+.who{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px}
+.fld{display:grid;gap:4px}
+.fld>span{font-size:14px;color:var(--mute);font-weight:700}
+.fld input,.fld textarea{font:inherit;padding:10px 12px;border:2.5px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);min-height:44px;width:100%}
+.fld textarea{min-height:64px;resize:vertical}
+.fld input:focus-visible,.fld textarea:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.qed{display:grid;gap:14px;margin:16px 0}
+.qed .card{display:grid;gap:10px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.grow{flex:1}
+.d3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+@media (max-width:600px){.d3{grid-template-columns:1fr}}
+.list{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:10px}
+.list li{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border:2.5px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--paper)}
+.list li .grow{font-weight:700;overflow-wrap:anywhere}
+.list li small{color:var(--mute);font-weight:400}
+.msg{min-height:1.5em;font-weight:700}
+.msg.no{color:var(--red)}
+.msg.ok{color:var(--grn)}
+.qed .row b{white-space:nowrap}

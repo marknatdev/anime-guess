@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ทายอนิเมะ · ชุดคำถาม</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;600&family=Noto+Sans+Thai:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span class="mark">ทาย</span>อนิเมะ <small style="font-size:.5em">ชุดคำถาม</small></h1>
+    <p class="nav"><a href="index.html">เล่นคนเดียว</a><a href="host.html">จอพิธีกร</a><a href="admin.html" id="adm" hidden>ผู้ดูแล</a></p>
+  </header>
+  <div class="who" id="who"></div>
+  <main id="app"><p class="ask">กำลังโหลด…</p></main>
+  <p class="msg" id="msg" aria-live="polite"></p>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
+<script src="questions.js"></script>
+<script src="show.js"></script>
+<script>
+{
+// A host's own question sets (CONTEXT: Question set). The editor works on a copy and saves the whole set at once.
+const $=id=>document.getElementById(id);
+let c=null,me=null,sets=[],ed=null,dirty=false;
+const say=(t,ok)=>{$("msg").textContent=t||"";$("msg").className="msg"+(t?(ok?" ok":" no"):"")};
+const blank=()=>({kind:"mc",prompt:"",answer:"",distractors:["","",""],note:""});
+const loadList=async()=>{sets=await c.rpc("list_sets");ed=null;dirty=false;render()};
+
+const problem=()=>{
+  if(!ed.title.trim())return "ใส่ชื่อชุดคำถาม";
+  for(const [i,q] of ed.questions.entries()){
+    const n=`ข้อ ${i+1}: `;
+    if(!q.prompt.trim())return n+"ใส่คำถาม";
+    if(!q.answer.trim())return n+"ใส่คำตอบที่ถูก";
+    if(q.kind==="mc"){
+      const ds=q.distractors.map(d=>d.trim());
+      if(ds.some(d=>!d))return n+"ใส่ตัวเลือกผิดให้ครบ 3 ช่อง";
+      if(new Set([q.answer.trim(),...ds]).size<4)return n+"ตัวเลือกห้ามซ้ำกัน และห้ามซ้ำกับคำตอบที่ถูก";
+    }
+  }
+};
+
+const qCard=(q,i,last)=>`<section class="card" data-q="${i}"><div class="row"><b class="grow">ข้อ ${i+1}</b>
+  <button class="chip" data-kind="mc" data-i="${i}" aria-pressed="${q.kind==="mc"}">ตัวเลือก 4 ข้อ</button><button class="chip" data-kind="open" data-i="${i}" aria-pressed="${q.kind==="open"}">ปลายเปิด</button>
+  <button class="mini" data-up="${i}" aria-label="เลื่อนข้อ ${i+1} ขึ้น"${i?"":" disabled"}>↑</button><button class="mini" data-down="${i}" aria-label="เลื่อนข้อ ${i+1} ลง"${last?" disabled":""}>↓</button><button class="mini" data-rm="${i}" aria-label="ลบข้อ ${i+1}">✕</button></div>
+  <label class="fld"><span>คำถาม</span><textarea data-f="prompt" data-i="${i}" maxlength="500">${esc(q.prompt)}</textarea></label>
+  <label class="fld"><span>คำตอบที่ถูก</span><input data-f="answer" data-i="${i}" maxlength="200" value="${esc(q.answer)}"></label>
+  ${q.kind==="mc"?`<div class="d3">${q.distractors.map((d,j)=>`<label class="fld"><span>ตัวเลือกผิด ${j+1}</span><input data-f="d${j}" data-i="${i}" maxlength="200" value="${esc(d)}"></label>`).join("")}</div>`:`<p class="hint" style="margin:0">ผู้เล่นตอบด้วยปาก พิธีกรตัดสินว่าถูกหรือผิด</p>`}
+  <label class="fld"><span>หมายเหตุตอนเฉลย (ไม่บังคับ)</span><input data-f="note" data-i="${i}" maxlength="500" value="${esc(q.note||"")}"></label></section>`;
+
+const render=()=>{
+  $("who").innerHTML=whoHtml(me);$("adm").hidden=!me?.admin;
+  if(!me?.allowed){$("app").innerHTML=`<p class="big-msg">${me?.email?"บัญชีนี้ยังสร้างชุดคำถามไม่ได้":"เข้าสู่ระบบด้วย Google เพื่อสร้างชุดคำถามของคุณ"}</p>`;return}
+  if(!ed){
+    $("app").innerHTML=`<div class="acts" style="margin-bottom:14px"><button class="btn" data-new>สร้างชุดใหม่</button></div><ul class="list" id="sets">${sets.length?sets.map(s=>`<li><span class="grow">${esc(s.title)} <small>${s.count} ข้อ</small></span><button class="btn alt" data-open="${s.id}">แก้ไข</button><button class="mini" data-del="${s.id}" aria-label="ลบชุด ${esc(s.title)}">ลบ</button></li>`).join(""):`<li class="empty">ยังไม่มีชุดคำถาม</li>`}</ul>`;
+    return;
+  }
+  $("app").innerHTML=`<label class="fld"><span>ชื่อชุดคำถาม</span><input id="title" maxlength="80" value="${esc(ed.title)}"></label>
+    <div class="qed">${ed.questions.map((q,i)=>qCard(q,i,i===ed.questions.length-1)).join("")||`<p class="ask">ยังไม่มีคำถาม กด "เพิ่มข้อ"</p>`}</div>
+    <div class="acts"><button class="btn alt" data-add>เพิ่มข้อ</button><button class="btn" data-save>บันทึก</button><button class="btn alt" data-back>กลับ</button></div>`;
+};
+
+document.addEventListener("input",e=>{
+  if(!ed)return;
+  const el=e.target,i=+el.dataset.i,f=el.dataset.f;dirty=true;
+  if(el.id==="title")ed.title=el.value;
+  else if(f&&f[0]==="d")ed.questions[i].distractors[+f[1]]=el.value;
+  else if(f)ed.questions[i][f]=el.value;
+});
+document.addEventListener("click",async e=>{
+  const b=e.target.closest("button");if(!b||b.disabled)return;
+  const d=b.dataset,qs=ed?.questions;
+  try{
+    if(b.hasAttribute("data-login"))await loginGoogle(c);
+    else if(b.hasAttribute("data-logout")){if(dirty&&!confirm("ยังไม่ได้บันทึก ออกจากระบบเลยไหม?"))return;await c.sb.auth.signOut();me=null;ed=null;dirty=false;say("");render()}
+    else if(b.hasAttribute("data-new")){ed={id:null,title:"",questions:[blank()]};dirty=false;say("");render();$("title").focus()}
+    else if(d.open){ed=await c.rpc("get_set",{p_id:d.open});ed.questions.forEach(q=>{q.distractors=q.distractors||["","",""];q.note=q.note||""});dirty=false;say("");render()}
+    else if(d.del){const s=sets.find(x=>x.id===d.del);if(confirm(`ลบชุด "${s.title}"? กู้คืนไม่ได้`)){await c.rpc("delete_set",{p_id:d.del});await loadList();say("ลบแล้ว",true)}}
+    else if(d.kind){qs[+d.i].kind=d.kind;dirty=true;render()}
+    else if(d.up){const i=+d.up;[qs[i-1],qs[i]]=[qs[i],qs[i-1]];dirty=true;render()}
+    else if(d.down){const i=+d.down;[qs[i+1],qs[i]]=[qs[i],qs[i+1]];dirty=true;render()}
+    else if(d.rm){qs.splice(+d.rm,1);dirty=true;render()}
+    else if(b.hasAttribute("data-add")){qs.push(blank());dirty=true;render();document.querySelector(`[data-q="${qs.length-1}"] textarea`).focus()}
+    else if(b.hasAttribute("data-back")){if(dirty&&!confirm("ยังไม่ได้บันทึก กลับเลยไหม?"))return;say("");await loadList()}
+    else if(b.hasAttribute("data-save")){
+      const p=problem();if(p)return say(p);
+      b.disabled=true;
+      ed.id=await c.rpc("save_set",{p_id:ed.id,p_title:ed.title,p_questions:qs.map(q=>({kind:q.kind,prompt:q.prompt,answer:q.answer,distractors:q.kind==="mc"?q.distractors:null,note:q.note}))});
+      dirty=false;b.disabled=false;say("บันทึกแล้ว",true);
+    }
+  }catch(err){b.disabled=false;say("ทำรายการไม่สำเร็จ: "+(err.message||err))}
+});
+addEventListener("beforeunload",e=>{if(dirty)e.preventDefault()});
+(async()=>{
+  if(typeof supabase==="undefined")return say("โหลดระบบเชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช");
+  c=await showClient("sb-host",false);
+  if(c.uid&&!c.anonymous)me=await c.rpc("me");
+  if(me?.allowed)await loadList();else render();
+})().catch(()=>say("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช"));
+}
+</script>
+</body>
+</html>
