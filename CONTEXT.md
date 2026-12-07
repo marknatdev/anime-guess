@@ -4,8 +4,8 @@ Terms used in code, tests and docs. Thai UI words in brackets.
 
 - **Solo game** [เล่นคนเดียว] — `index.html`. One player answers multiple-choice questions alone, with lifelines (50:50, hint).
 - **Show** [โหมดรายการ] — a live game for the program "genเบียว": one big screen, many contestants on phones, one host.
-- **Big screen** [จอใหญ่] — the display page shown to the audience. Display only: no controls, never sees the answer before reveal. Needs no login.
-- **Host** [พิธีกร] — the person running the show: reveal, mark right/wrong, next question. Plays the built-in deck without logging in; logs in with Google (allowlisted email) to play their own question sets. Controls from a phone from M5.
+- **Big screen** [จอใหญ่] — `screen.html`, the display page shown to the audience. Display only: no controls, never sees which option is right before the reveal. Needs no login: the host opens it from a secret link (the room's screen key) that shows the question and its options. It plays the sounds after a tap.
+- **Host** [พิธีกร] — the person running the show: reveal, mark right/wrong, next question. Plays the built-in deck without logging in; logs in with Google (allowlisted email) to play their own question sets. Controls the show from `host.html` on any device signed in to the account that opened the room (an anonymous room belongs to that one device). The controller shows the right answer to the host only.
 - **Contestant** [ผู้เล่น] — a person playing on a phone. Signed in anonymously in the background; picks a display name and a team.
 - **Buzz** [กดกระดิ่ง] — the only thing a contestant's phone does. The server orders buzzes by its own clock. The first contestant in the queue answers out loud and the host marks the answer right or wrong.
 - **Steal** [แย่งตอบ] — what happens after a wrong answer. The host picks one in the settings, along with the points a wrong answer costs:

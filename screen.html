@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>ทายอนิเมะ · จอใหญ่</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;600&family=Noto+Sans+Thai:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap" style="max-width:1400px">
+  <header>
+    <h1><span class="mark">ทาย</span>อนิเมะ</h1>
+    <button class="chip" id="snd">🔊 แตะเพื่อเปิดเสียง</button>
+  </header>
+  <div class="show">
+    <main>
+      <div class="timer" id="timer"><i id="bar"></i></div>
+      <section class="panel" id="panel" aria-live="polite"><div class="bubble"><p class="ask">กำลังโหลด…</p></div></section>
+      <div id="opts"></div>
+      <p class="status" id="status" aria-live="assertive"></p>
+    </main>
+    <aside class="side">
+      <div class="card">
+        <h3>เข้าร่วมเกม</h3>
+        <div class="code" id="code">····</div>
+        <div class="qr" id="qr"></div>
+        <p class="url" id="url"></p>
+        <p class="url" id="net"></p>
+      </div>
+      <div class="card">
+        <h3>ผู้เล่น <span id="pc"></span></h3>
+        <ul class="board" id="board"></ul>
+      </div>
+    </aside>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="questions.js"></script>
+<script src="show.js"></script>
+<script>
+{
+// The big screen (CONTEXT: Big screen): display only, no login. Its secret key reads the options but never the
+// right one before the reveal. It plays the sounds; the host controls the game from host.html.
+const $=id=>document.getElementById(id);
+const qs=new URLSearchParams(location.search),code=(qs.get("room")||"").toUpperCase(),key=qs.get("key")||"";
+let c=null,st=null,online=[],cd=0,tick=null;
+
+/* ---------- sound: browsers allow it only after a tap on the page ---------- */
+let ac=null;
+const beep=(f,d,type="square",v=.15)=>{try{if(!ac)return;const o=ac.createOscillator(),gn=ac.createGain();o.type=type;o.frequency.value=f;gn.gain.setValueAtTime(v,ac.currentTime);gn.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(gn).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}};
+const sfx={buzz:()=>{beep(880,.35);setTimeout(()=>beep(1175,.45),120)},ok:()=>{beep(660,.15,"sine",.25);setTimeout(()=>beep(990,.3,"sine",.25),140)},no:()=>beep(160,.5,"sawtooth",.2)};
+document.addEventListener("click",()=>{try{ac=ac||new AudioContext();ac.resume();$("snd").hidden=true}catch(e){}});
+
+const onState=s=>{
+  const prev=st;st=s;
+  if(prev&&s.phase==="count"&&prev.phase!=="count"){ // count along with the host's 3-2-1
+    clearInterval(tick);cd=3;beep(520,.15,"sine",.2);
+    tick=setInterval(()=>{cd--;beep(cd?520:880,.15,"sine",.2);if(cd<=0){clearInterval(tick);tick=null}render()},1000);
+  }
+  if(prev&&prev.q_no===s.q_no){
+    if(s.phase==="locked"&&s.buzzer!==prev.buzzer)sfx.buzz();
+    if(s.result&&JSON.stringify(s.result)!==JSON.stringify(prev.result))(s.result.ok?sfx.ok:sfx.no)();
+  }
+  render();
+};
+
+const render=()=>{
+  if(!st)return;
+  const q=st.question,on=new Set(online);
+  $("pc").textContent=`(${st.players.filter(p=>on.has(p.id)).length}/${st.players.length})`;
+  $("board").innerHTML=boardHtml(st,online,false);
+  $("bar").style.transform=`scaleX(${st.phase==="open"||st.phase==="locked"?1:0})`;
+  const clear=()=>{$("opts").innerHTML="";$("status").textContent="";$("status").className="status"};
+  if(st.phase==="count"){
+    $("panel").innerHTML=`<span class="tag">เตรียมตัว</span><div class="bubble"><p class="prompt big" style="font-size:clamp(64px,12vw,140px)">${tick&&cd>0?cd:"…"}</p><p class="ask">${st.count?`${st.count} ข้อ · `:""}กดกระดิ่งแย่งตอบ</p></div>`;
+    return clear();
+  }
+  if(st.phase==="lobby"||(!q&&st.phase!=="end")){
+    $("panel").innerHTML=`<span class="tag">รอผู้เล่น</span><div class="bubble"><p class="prompt big">รหัสห้อง ${esc(st.code)}</p><p class="ask">สแกน QR ด้านข้างด้วยมือถือ ใส่ชื่อ${st.teams?" เลือกทีม":""} แล้วรอพิธีกรเริ่มเกม</p></div>`;
+    return clear();
+  }
+  if(st.phase==="end"){$("panel").innerHTML=endHtml(st);return clear()}
+  $("panel").innerHTML=panelHtml(st);
+  $("opts").innerHTML=answersHtml(q,st.phase==="reveal",false);
+  const [s,cls]=statusOf(st);
+  $("status").textContent=s;$("status").className="status"+cls;
+};
+
+(async()=>{
+  if(!code||!key)return $("panel").innerHTML=`<div class="bubble"><p class="ask">ลิงก์จอใหญ่ไม่ครบ ขอลิงก์ใหม่จากหน้าควบคุมเกม</p></div>`;
+  if(typeof supabase==="undefined")return $("net").textContent="โหลดระบบเชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช";
+  $("code").textContent=code;
+  const url=new URL("play.html?room="+code,location.href).href;
+  $("url").textContent=url;
+  try{const qr=qrcode(0,"M");qr.addData(url);qr.make();$("qr").innerHTML=qr.createSvgTag(5,2)}catch(e){}
+  c=await showClient("sb-screen",false);
+  watchRoom(c,code,{
+    get:()=>c.rpc("screen_state",{p_code:code,p_key:key}),
+    onState:s=>{if(s)onState(s);else $("panel").innerHTML=`<div class="bubble"><p class="ask">ลิงก์จอใหญ่ไม่ถูกต้องหรือห้องปิดแล้ว ขอลิงก์ใหม่จากหน้าควบคุมเกม</p></div>`},
+    onStatus:s=>{$("net").textContent=s==="SUBSCRIBED"?"":"การเชื่อมต่อหลุด กำลังต่อใหม่…"},
+    onPresence:ids=>{online=ids;render()},
+    onError:()=>{$("net").textContent="โหลดสถานะห้องไม่ได้ ตรวจอินเทอร์เน็ต"}});
+})().catch(()=>{$("net").textContent="เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช"});
+window.__screen={get st(){return st}}; // for automated tests
+}
+</script>
+</body>
+</html>

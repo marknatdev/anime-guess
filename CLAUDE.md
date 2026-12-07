@@ -1,6 +1,6 @@
 # ทายอนิเมะ (anime guess)
 
-Static site on GitHub Pages with a Supabase backend: solo quiz (`index.html`), show mode host screen (`host.html`), player phone screen (`play.html`), question-set editor (`sets.html`) and admin page (`admin.html`). Terms: `CONTEXT.md`. Decisions: `docs/adr/`.
+Static site on GitHub Pages with a Supabase backend: solo quiz (`index.html`), show mode host controller (`host.html`), big screen (`screen.html`), player phone screen (`play.html`), question-set editor (`sets.html`) and admin page (`admin.html`). Terms: `CONTEXT.md`. Decisions: `docs/adr/`.
 
 - `questions.js` builds decks (`build`, `serQs`, `hintFor`). Call `loadDeck()` first: it fetches the built-in deck from the `solo_deck()` RPC and caches it in localStorage as a fallback. Uses the local Supabase on localhost and in Node, production elsewhere (production URL/key are placeholders until the project exists).
 - Built-in questions live in tables seeded by `supabase/migrations/` (they mirror the old data shape). Admins edit them on `admin.html`, and edits are logged in `deck_changes`. Migrations change the schema or add rows, never rewrite seed rows (that would overwrite admins' edits in production). Table checks enforce three distinct distractors different from the answer.
@@ -8,7 +8,7 @@ Static site on GitHub Pages with a Supabase backend: solo quiz (`index.html`), s
 - Phones are buzzer-only: the host reads the choices aloud and marks right or wrong.
 - Google login and the allowlist: `supabase/migrations/*_question_sets.sql`, docs/adr/0005. Host-side pages share the `sb-host` session. In tests an email/password account on the local stack stands in for Google (`account()` and `signedIn()` in `tests/game.test.mjs`).
 
-Roadmap (one milestone at a time, tests green before the next): M1 built-in deck in DB (done), M2 show mode on Supabase with buzzer-only phones (done), M3 question-set editor with Google login, allowlist page and built-in deck editor (done), M4 teams and steal rules (done, `*_teams_steal.sql`), M5 host controls from a phone and the big screen only displays, M6 picture/music round using links.
+Roadmap (one milestone at a time, tests green before the next): M1 built-in deck in DB (done), M2 show mode on Supabase with buzzer-only phones (done), M3 question-set editor with Google login, allowlist page and built-in deck editor (done), M4 teams and steal rules (done, `*_teams_steal.sql`), M5 host controls from a phone and the big screen only displays (done, `*_big_screen.sql`, docs/adr/0006), M6 picture/music round using links.
 
 Commands:
 - `npx supabase start -x studio,imgproxy,vector,logflare,edge-runtime,storage-api,postgres-meta,mailpit,supavisor`: local Supabase in Docker (applies migrations)

@@ -151,14 +151,24 @@ const startShow = async session => {
   };
   const a = await join("อาย"), b = await join("บี");
   await host.waitForFunction(() => window.__host.st.players.length === 2 && window.__host.online.length === 2);
-  return {host, a, b};
+  // the big screen, opened from the host's secret link
+  const screen = await page();
+  await screen.goto(await host.locator("#screenlink").getAttribute("href"));
+  await screen.waitForFunction(() => window.__screen.st?.players.length === 2);
+  return {host, a, b, screen};
 };
 const scoresOf = host => host.evaluate(() => Object.fromEntries(window.__host.st.players.map(p => [p.name, p.score])));
 
 test("show mode: buzzer race, wrong answer reopens, right answer scores, phones never see the choices", async () => {
-  const {host, a, b} = await startShow();
+  const {host, a, b, screen} = await startShow();
   await host.click("[data-start]");
   await a.waitForSelector("[data-buzz]:not([disabled])");
+  // the big screen shows the options but not the answer; the host's controller marks the answer
+  await screen.waitForFunction(() => window.__screen.st.phase === "open");
+  assert.equal(await screen.locator(".ans").count(), 4);
+  assert.equal(await screen.locator(".ans.ok").count(), 0, "no answer on the big screen before the reveal");
+  assert.equal(await screen.locator("[data-judge], [data-next], [data-reveal], [data-start]").count(), 0, "the big screen has no controls");
+  assert.equal(await host.locator(".ans.ok").count(), 1, "the host sees the answer");
   // the phone gets the prompt but no options or answer while the question is open
   const st = await a.evaluate(() => window.__play.st);
   assert.ok(st.question.p, "phone sees the prompt");
@@ -181,7 +191,10 @@ test("show mode: buzzer race, wrong answer reopens, right answer scores, phones 
   await b.waitForFunction(() => window.__play.st.phase === "reveal");
   assert.match(await b.locator(".big-msg").innerText(), /ถูกต้อง/);
   assert.match(await a.locator(".big-msg").innerText(), /เฉลย/);
-  for (const p of [host, a, b]) assert.deepEqual(p.errors, []);
+  await screen.waitForFunction(() => window.__screen.st.phase === "reveal");
+  assert.equal(await screen.locator(".ans.ok").count(), 1, "the big screen shows the answer at the reveal");
+  assert.match(await screen.locator("#status").innerText(), /บี ตอบถูก \+100/);
+  for (const p of [host, a, b, screen]) assert.deepEqual(p.errors, []);
 });
 
 test("show mode: game ends by itself after the chosen number of questions", async () => {
@@ -282,7 +295,7 @@ test("show mode: host plays their own set in order; an open answer shows only at
   await acct.rpc("save_set", {p_id: null, p_title: "ชุดทดสอบ", p_questions: [
     {kind: "mc", prompt: "ข้อแรก", answer: "ถูก", distractors: ["ผิด1", "ผิด2", "ผิด3"]},
     {kind: "open", prompt: "ข้อสอง", answer: "คำตอบลับ", note: "โน้ต"}]});
-  const {host, a} = await startShow(acct.session);
+  const {host, a, screen} = await startShow(acct.session);
   await host.selectOption("#src", {label: "ชุดทดสอบ (2 ข้อ)"});
   await host.click("[data-start]");
   await host.waitForFunction(() => window.__host.st.phase === "open" && window.__host.st.q_no === 1, null, {timeout: 10000});
@@ -292,15 +305,18 @@ test("show mode: host plays their own set in order; an open answer shows only at
   await host.click("[data-reveal]");
   await host.click("[data-next]");
   await host.waitForFunction(() => window.__host.st.phase === "open" && window.__host.st.q_no === 2);
-  assert.equal(await host.locator(".ans").count(), 0, "no answer on the big screen before the reveal");
+  await screen.waitForFunction(() => window.__screen.st.q_no === 2);
+  assert.equal(await screen.locator(".ans").count(), 0, "no answer on the big screen before the reveal");
+  assert.match(await host.locator(".ans.ok").innerText(), /คำตอบลับ/, "the host sees it");
   await a.waitForFunction(() => window.__play.st.q_no === 2);
   const st = await a.evaluate(() => window.__play.st);
   assert.equal(st.question.p, "ข้อสอง");
   assert.equal(st.question.o, undefined, "the phone gets no answer");
   assert.equal(st.answer, null);
   await host.click("[data-reveal]");
-  assert.match(await host.locator(".ans.ok").innerText(), /คำตอบลับ/);
-  assert.match(await host.locator("#status").innerText(), /โน้ต/);
+  await screen.waitForFunction(() => window.__screen.st.phase === "reveal");
+  assert.match(await screen.locator(".ans.ok").innerText(), /คำตอบลับ/);
+  assert.match(await screen.locator("#status").innerText(), /โน้ต/);
   await a.waitForFunction(() => window.__play.st.phase === "reveal");
   assert.match(await a.locator(".big-msg").innerText(), /คำตอบลับ/);
   await host.click("[data-next]");
@@ -414,4 +430,23 @@ test("show mode: teams with queue steals; a wrong answer puts the whole team out
   await cc.waitForFunction(() => window.__play.st.phase === "end");
   assert.match(await cc.locator(".big-msg").innerText(), /ทีมคุณได้อันดับ 1/);
   for (const p of [host, a, b, cc]) assert.deepEqual(p.errors, []);
+});
+
+test("big screen: a wrong key shows nothing; a second device on the host's account controls the same room", async () => {
+  const acct = await account();
+  const one = await signedIn(acct.session);
+  await one.goto(BASE + "/host.html");
+  await one.waitForFunction(() => window.__host.st?.is_host, null, {timeout: 20000});
+  const code = await one.locator("#code").innerText();
+  const bad = await page();
+  await bad.goto(`${BASE}/screen.html?room=${code}&key=wrong`);
+  await bad.waitForSelector("text=ลิงก์จอใหญ่ไม่ถูกต้อง");
+  assert.equal(await bad.locator(".ans").count(), 0);
+  const two = await signedIn(acct.session); // e.g. the host's phone, signed in to the same Google account
+  await two.goto(BASE + "/host.html");
+  await two.waitForFunction(() => window.__host.st?.is_host, null, {timeout: 20000});
+  assert.equal(await two.locator("#code").innerText(), code, "the second device picks up the same room");
+  await two.click("[data-start]");
+  await one.waitForFunction(() => window.__host.st.phase === "open", null, {timeout: 15000});
+  for (const p of [one, two, bad]) assert.deepEqual(p.errors, []);
 });
