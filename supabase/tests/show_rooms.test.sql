@@ -79,7 +79,7 @@ select throws_ok($$ select public.reset_room((select code from t), '{}') $$, '42
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
 select public.reset_room((select code from t), '{00000000-0000-0000-0000-00000000000c}');
 select is((public.room_state((select code from t))->'players')::jsonb,
-  '[{"id":"00000000-0000-0000-0000-00000000000c","name":"บี","score":0}]', 'reset keeps B at 0 and drops A');
+  '[{"id":"00000000-0000-0000-0000-00000000000c","name":"บี","score":0,"team":null}]', 'reset keeps B at 0 and drops A');
 select is(public.room_state((select code from t))->>'phase', 'lobby', 'reset goes back to the lobby');
 
 select * from finish();

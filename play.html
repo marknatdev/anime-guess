@@ -26,7 +26,7 @@ const $=id=>document.getElementById(id);
 const store={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let name=store.get("show-name","");
 let room=(new URLSearchParams(location.search).get("room")||store.get("show-room","")||"").toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,6);
-let c=null,watch=null,st=null,online=false,msg="",rejoining=false;
+let c=null,watch=null,st=null,online=false,msg="",rejoining=false,picking=false;
 
 const joinForm=()=>{
   $("app").innerHTML=`<form class="join" id="jf"><label for="rc">รหัสห้อง</label><input id="rc" autocomplete="off" autocapitalize="characters" maxlength="6" required value="${esc(room)}"><label for="nm">ชื่อที่จะโชว์บนจอ</label><input id="nm" maxlength="24" required value="${esc(name)}"><button class="btn" type="submit">เข้าร่วม</button><p class="hint" id="jmsg">${esc(msg)}</p></form>`;
@@ -61,22 +61,28 @@ const leave=()=>{watch?.stop();watch=null;st=null;online=false;room="";store.set
 
 const render=()=>{
   if(!name||!room)return joinForm();
-  const me=st?.players.find(p=>p.id===st.me),rank=me?st.players.indexOf(me)+1:0;
-  const head=`<div class="me"><span>${esc(name)}${me?` · ${me.score} คะแนน · อันดับ ${rank}/${st.players.length}`:""}</span><span class="conn${online?"":" off"}">${online?"เชื่อมต่อแล้ว":"กำลังเชื่อมต่อ…"} · ห้อง ${esc(room)} <button class="mini" data-leave>เปลี่ยน</button></span></div>`;
+  const me=st?.players.find(p=>p.id===st.me),rank=me?st.players.indexOf(me)+1:0,team=st?.teams&&me?.team?me.team:0;
+  const head=`<div class="me"><span>${team?`<span class="tdot t${team}"></span> ${esc(st.team_names[team-1])} · `:""}${esc(name)}${me?` · ${me.score} คะแนน · อันดับ ${rank}/${st.players.length}`:""}</span><span class="conn${online?"":" off"}">${online?"เชื่อมต่อแล้ว":"กำลังเชื่อมต่อ…"} · ห้อง ${esc(room)} <button class="mini" data-leave>เปลี่ยน</button></span></div>`;
+  // a team show needs a team: pick one on joining, or change it in the lobby
+  if(st&&me&&st.teams&&(!team||picking)){
+    $("app").innerHTML=head+`<p class="big-msg">เลือกทีมของคุณ</p><div class="answers">${st.team_names.slice(0,st.teams).map((n,i)=>`<button class="ans" data-team="${i+1}"${team===i+1?' aria-pressed="true"':""}><span class="k t${i+1}"></span><span class="t">${esc(n)}</span></button>`).join("")}</div>`;return;
+  }
   if(!st||!st.question||st.phase==="lobby"||st.phase==="count"||st.phase==="end"){
-    const body=st?.phase==="count"?`<p class="big-msg">เกมกำลังจะเริ่ม เตรียมนิ้วให้พร้อม!</p>`:st?.phase==="end"?`<p class="big-msg">จบเกม! คุณได้อันดับ ${rank} (${me?.score??0} คะแนน)</p>`:`<p class="big-msg">${online?"รอพิธีกรเริ่มเกม…":"กำลังเข้าห้อง…"}</p>`;
+    const body=st?.phase==="count"?`<p class="big-msg">เกมกำลังจะเริ่ม เตรียมนิ้วให้พร้อม!</p>`:st?.phase==="end"?`<p class="big-msg">จบเกม! ${team?(()=>{const tot=t=>st.players.filter(p=>p.team===t).reduce((a,p)=>a+p.score,0),mine=tot(team);return `ทีมคุณได้อันดับ ${1+[...Array(st.teams)].filter((_,i)=>tot(i+1)>mine).length} (${mine} คะแนน)`})():`คุณได้อันดับ ${rank} (${me?.score??0} คะแนน)`}</p>`:`<p class="big-msg">${online?"รอพิธีกรเริ่มเกม…":"กำลังเข้าห้อง…"}</p>${team&&st?.phase==="lobby"?`<p style="text-align:center"><button class="btn alt" data-pick>เปลี่ยนทีม</button></p>`:""}`;
     $("app").innerHTML=head+body;return;
   }
-  const q=st.question,r=st.result,out=st.out.includes(st.me);
+  const q=st.question,r=st.result,teamOut=!!team&&st.out_teams.includes(team),out=st.out.includes(st.me)||teamOut,qi=st.queue.indexOf(st.me);
   const panel=`<section class="panel" style="min-height:0;padding:48px 14px 22px"><span class="tag">${esc(q.tag||CATNAME[q.c]||"")}</span><span class="qno">ข้อที่ ${st.q_no}</span><div class="bubble"><p class="prompt${q.big?" big":""}">${esc(q.p)}</p><p class="ask">${esc(q.ask||"")}</p></div></section>`;
   let mid;
   if(st.phase==="reveal"){
     const mine=r?.user===st.me;
-    mid=mine&&r.ok?`<p class="big-msg ok">ถูกต้อง! +${r.gain}</p>`:`<p class="big-msg${mine||out?" no":""}">${mine||out?"ผิดจ้า · ":""}เฉลย: ${esc(st.answer||"")}</p>`;
+    mid=mine&&r.ok?`<p class="big-msg ok">ถูกต้อง! +${r.gain}</p>`:team&&r?.ok&&r.team===team?`<p class="big-msg ok">ทีมคุณตอบถูก! เฉลย: ${esc(st.answer||"")}</p>`:`<p class="big-msg${mine||out?" no":""}">${mine||out?"ผิดจ้า · ":""}เฉลย: ${esc(st.answer||"")}</p>`;
   }else if(st.phase==="locked"&&st.buzzer===st.me)mid=`<p class="big-msg ok">คุณกดก่อน! ตอบพิธีกรเลย</p>`;
   else{
-    const can=st.phase==="open"&&!out;
-    const lbl=out?"ตอบผิดแล้ว รอข้อต่อไป":st.phase==="locked"?`${esc(st.players.find(p=>p.id===st.buzzer)?.name||"")} กดก่อน!`:"กด!";
+    const queue=st.steal==="queue",who=esc(st.players.find(p=>p.id===st.buzzer)?.name||"");
+    const can=!out&&qi<0&&(st.phase==="open"||(st.phase==="locked"&&queue));
+    const lbl=st.out.includes(st.me)?"ตอบผิดแล้ว รอข้อต่อไป":teamOut?"ทีมคุณตอบผิดแล้ว รอข้อต่อไป":qi>=0?`อยู่คิวที่ ${qi+1} รอพิธีกรเรียก`
+      :st.phase==="locked"?(queue?`${who} กำลังตอบ · กดเข้าคิว`:`${who} กดก่อน!`):"กด!";
     mid=`<button class="bell" data-buzz ${can?"":"disabled"}>${lbl}</button>`;
   }
   $("app").innerHTML=head+panel+mid;
@@ -89,6 +95,8 @@ document.addEventListener("click",e=>{
     c.rpc("buzz",{p_code:room,p_q_no:st.q_no}).then(ok=>{if(!ok)watch.refresh()}).catch(()=>{b.disabled=false;b.textContent="ส่งไม่สำเร็จ กดอีกครั้ง"});
   }
   else if(b.hasAttribute("data-leave"))leave();
+  else if(b.hasAttribute("data-pick")){picking=true;render()}
+  else if(b.dataset.team){picking=false;c.rpc("join_room",{p_code:room,p_name:name,p_team:+b.dataset.team}).then(()=>watch.refresh(),()=>{msg="";render()})}
 });
 // Taps register on pointerdown for the bell so the first touch wins, not the release.
 document.addEventListener("pointerdown",e=>{const b=e.target.closest("[data-buzz]");if(b&&!b.disabled){e.preventDefault();b.click()}});

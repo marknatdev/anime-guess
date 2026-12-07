@@ -148,3 +148,11 @@ h1 .mark{background:var(--red);color:#fff;padding:2px 12px 4px;border:3px solid 
 .msg.no{color:var(--red)}
 .msg.ok{color:var(--grn)}
 .qed .row b{white-space:nowrap}
+/* teams */
+.tdot{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-radius:3px;flex:none}
+.t1{background:#e5232c}.t2{background:#2563eb}.t3{background:#16a34a}.t4{background:#ffd21f}
+.board li.team{background:var(--soft);font-weight:700}
+.tname{width:9em;font:inherit;font-size:15px;color:var(--ink)}
+.board select.mini{max-width:7em;font-size:13px}
+.board li{flex-wrap:wrap}
+.board .nm{min-width:5em}

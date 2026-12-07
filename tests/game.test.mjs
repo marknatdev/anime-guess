@@ -363,3 +363,55 @@ test("admin edits the built-in deck: a new series and question reach the solo de
   assert.equal(d.TT[key], undefined, "the series is gone");
   assert.deepEqual(a.errors, []);
 });
+
+test("show mode: teams with queue steals; a wrong answer puts the whole team out", async () => {
+  const host = await page();
+  await host.addInitScript(() => { if (!sessionStorage.wiped) { localStorage.clear(); sessionStorage.wiped = 1; } });
+  await host.goto(BASE + "/host.html");
+  await host.waitForFunction(() => /พร้อม/.test(document.getElementById("net").textContent) && window.__host.st, null, {timeout: 20000});
+  await host.click('[data-set="teams"][data-v="2"]');
+  await host.click('[data-set="steal"][data-v="queue"]');
+  await host.waitForFunction(() => window.__host.st.teams === 2 && window.__host.st.steal === "queue");
+  const code = await host.locator("#code").innerText();
+  const join = async (name, team) => {
+    const p = await page();
+    await p.goto(`${BASE}/play.html?room=${code}`);
+    await p.fill("#nm", name);
+    await p.click("#jf button");
+    await p.click(`[data-team="${team}"]`);
+    await p.waitForFunction(t => window.__play.st?.players.find(x => x.id === window.__play.st.me)?.team === t, team, {timeout: 20000});
+    return p;
+  };
+  const a = await join("อาย", 1), b = await join("บี", 1), cc = await join("ซี", 2);
+  await host.waitForFunction(() => window.__host.online.length === 3);
+  await host.click("[data-start]");
+  await a.waitForSelector("[data-buzz]:not([disabled])");
+  await a.click("[data-buzz]");
+  await b.waitForSelector("[data-buzz]:not([disabled])", {timeout: 5000}); // others can still line up
+  await b.click("[data-buzz]");
+  await cc.waitForSelector("[data-buzz]:not([disabled])");
+  await cc.click("[data-buzz]");
+  await host.waitForFunction(() => window.__host.st.queue.length === 2);
+  await cc.waitForFunction(() => window.__play.st.queue.length === 2);
+  assert.match(await cc.locator("[data-buzz]").innerText(), /อยู่คิวที่ 2/);
+  assert.match(await host.locator("#status").innerText(), /คิวถัดไป: บี, ซี/);
+  // A is wrong: team 1 is out, so B is skipped and C answers
+  await host.click('[data-judge="0"]');
+  await host.waitForFunction(() => window.__host.st.phase === "locked" && window.__host.st.players.find(p => p.id === window.__host.st.buzzer)?.name === "ซี");
+  await b.waitForFunction(() => window.__play.st.out_teams.includes(1));
+  assert.match(await b.locator("[data-buzz]").innerText(), /ทีมคุณตอบผิดแล้ว/);
+  assert.equal(await b.locator("[data-buzz]").isDisabled(), true);
+  await host.click('[data-judge="1"]');
+  await host.waitForFunction(() => window.__host.st.phase === "reveal");
+  assert.match(await host.locator("#board li.team").first().innerText(), /ทีมน้ำเงิน\s*100/);
+  // the host moves A to team 2: points move with them
+  const aId = await a.evaluate(() => window.__play.st.me);
+  await host.selectOption(`[data-move="${aId}"]`, "2");
+  await host.waitForFunction(id => window.__host.st.players.find(p => p.id === id).team === 2, aId);
+  assert.match(await host.locator("#board li.team").first().innerText(), /ทีมน้ำเงิน\s*50/);
+  await a.waitForFunction(() => window.__play.st.players.find(p => p.id === window.__play.st.me).team === 2);
+  await host.click("[data-end]");
+  await cc.waitForFunction(() => window.__play.st.phase === "end");
+  assert.match(await cc.locator(".big-msg").innerText(), /ทีมคุณได้อันดับ 1/);
+  for (const p of [host, a, b, cc]) assert.deepEqual(p.errors, []);
+});
