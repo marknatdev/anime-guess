@@ -8,7 +8,7 @@ const setData=d=>{({TT,S,C,Q,TR,TRK,A,EM}=d);KEYS=Object.keys(TT);SER=Object.key
 /* fetch the deck; on failure fall back to the last one cached in this browser (the snapshot) */
 const loadDeck=async()=>{
   try{
-    const r=await fetch(DB.url+"/rest/v1/rpc/solo_deck",{method:"POST",headers:{apikey:DB.key,"content-type":"application/json"},body:"{}"});
+    const r=await fetch(DB.url+"/rest/v1/rpc/solo_deck",{method:"POST",headers:{apikey:DB.key,"content-type":"application/json"},body:"{}",signal:AbortSignal.timeout(8000)});
     if(!r.ok)throw new Error("HTTP "+r.status);
     const d=await r.json();
     try{localStorage.setItem("animequiz-deck",JSON.stringify(d))}catch(e){}

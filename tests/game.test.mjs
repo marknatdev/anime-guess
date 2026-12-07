@@ -89,6 +89,10 @@ test("solo game falls back to the cached deck when the database is down", async 
   await p.reload();
   await p.click("[data-start]");
   assert.equal(await p.locator(".ans").count(), 4, "plays from the snapshot");
+  await p.unroute("**/rest/v1/rpc/solo_deck");
+  await p.route("**/rest/v1/rpc/solo_deck", () => {}); // request hangs: the timeout must still fall back
+  await p.reload();
+  await p.waitForSelector("[data-start]", {timeout: 15000});
   assert.deepEqual(p.errors, []);
 });
 
