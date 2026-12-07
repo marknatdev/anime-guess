@@ -3,12 +3,12 @@
 Static site on GitHub Pages with a Supabase backend: solo quiz (`index.html`), show mode host screen (`host.html`), player phone screen (`play.html`), question-set editor (`sets.html`) and admin page (`admin.html`). Terms: `CONTEXT.md`. Decisions: `docs/adr/`.
 
 - `questions.js` builds decks (`build`, `serQs`, `hintFor`). Call `loadDeck()` first: it fetches the built-in deck from the `solo_deck()` RPC and caches it in localStorage as a fallback. Uses the local Supabase on localhost and in Node, production elsewhere (production URL/key are placeholders until the project exists).
-- Built-in questions live in `supabase/migrations/` (tables mirror the old data shape). Change them with a new migration; table checks enforce three distinct distractors different from the answer.
+- Built-in questions live in tables seeded by `supabase/migrations/` (they mirror the old data shape). Admins edit them on `admin.html`, and edits are logged in `deck_changes`. Migrations change the schema or add rows, never rewrite seed rows (that would overwrite admins' edits in production). Table checks enforce three distinct distractors different from the answer.
 - Show mode runs on Supabase (`supabase/migrations/*_show_rooms.sql`). Host and phones sign in anonymously (separate session keys `sb-host`/`sb-play`). All changes go through `security definer` RPCs (only the `authenticated` role may call them); tables are closed to clients. A trigger sends an empty `changed` broadcast on `room:CODE` and pages refetch `room_state()`, which never gives phones the options or answer before the reveal. Host RPCs take the current `q_no` so stale or double clicks do nothing. `show.js` has the shared client (`showClient`, `watchRoom`); presence shows who is online.
 - Phones are buzzer-only: the host reads the choices aloud and marks right or wrong.
 - Google login and the allowlist: `supabase/migrations/*_question_sets.sql`, docs/adr/0005. Host-side pages share the `sb-host` session. In tests an email/password account on the local stack stands in for Google (`account()` and `signedIn()` in `tests/game.test.mjs`).
 
-Roadmap (one milestone at a time, tests green before the next): M1 built-in deck in DB (done), M2 show mode on Supabase with buzzer-only phones (done), M3 question-set editor with Google login (M3a sets and allowlist done; M3b built-in deck editor next), M4 teams and steal rules, M5 host controls from a phone and the big screen only displays, M6 picture/music round using links.
+Roadmap (one milestone at a time, tests green before the next): M1 built-in deck in DB (done), M2 show mode on Supabase with buzzer-only phones (done), M3 question-set editor with Google login, allowlist page and built-in deck editor (done), M4 teams and steal rules, M5 host controls from a phone and the big screen only displays, M6 picture/music round using links.
 
 Commands:
 - `npx supabase start -x studio,imgproxy,vector,logflare,edge-runtime,storage-api,postgres-meta,mailpit,supavisor`: local Supabase in Docker (applies migrations)
@@ -18,5 +18,6 @@ Commands:
 - `npx supabase db reset`: re-apply all migrations locally (after editing `supabase/config.jsonc`, run `npx supabase stop` then start instead)
 
 Rules:
+- E2E tests only edit throwaway rows (`zz_test_*` series, `@example.test` accounts) and clean them up; the local database is not reset between runs.
 - Don't push to main (which deploys) before the production Supabase project exists and `questions.js` has its URL and publishable key. The owner also sets in the dashboard: a Google OAuth client with the site in the redirect URLs, the email/password provider off (docs/adr/0005), the first admin's row in `allowed_emails`, anonymous sign-ins on, an anonymous sign-in rate limit high enough for a whole venue behind one IP, and Realtime allowing public channels.
 - Tests never touch the production database.

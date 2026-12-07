@@ -19,3 +19,4 @@ The solo game caches the last deck it loaded (the snapshot) in `localStorage` an
 - The solo game needs the database on first visit.
 - Data checks move from a Node test to database constraints (three distinct distractors, answer not among them).
 - The seed is generated once from the old `questions.js` exports, and its parity with the old file was checked by per-category counts.
+- Since M3b, admins edit built-in content on `admin.html` (`admin_deck`, `deck_save`, `deck_delete`), and every change is logged in `deck_changes` with who made it and the old row. From then on, migrations change the schema or add rows. They never rewrite seed rows, which would overwrite admins' edits in production. A local `supabase db reset` restores the seed, not production's content.

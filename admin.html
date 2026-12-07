@@ -25,41 +25,99 @@
 <script>
 {
 // Admins only (CONTEXT: Admin). The first admin is added by the owner in the Supabase dashboard.
+// Built-in deck edits go live at once and are logged in deck_changes (docs/adr/0003).
 const $=id=>document.getElementById(id);
-let c=null,me=null,emails=[];
+let c=null,me=null,emails=[],tab="emails",deck=null,kind="series_questions",fser="",fq="",limit=50,edit=null;
 const say=(t,ok)=>{$("msg").textContent=t||"";$("msg").className="msg"+(t?(ok?" ok":" no"):"")};
-const load=async()=>{emails=await c.rpc("list_allowed");render()};
-const render=()=>{
-  $("who").innerHTML=whoHtml(me);
-  if(!me?.admin){$("app").innerHTML=`<p class="big-msg">${me?.email?"หน้านี้สำหรับผู้ดูแลเท่านั้น":"เข้าสู่ระบบด้วย Google ด้วยบัญชีผู้ดูแล"}</p>`;return}
+const KINDS={
+  series:{label:"เรื่อง",fields:[["key","รหัส (a-z 0-9 _)"],["th","ชื่อไทย"],["en","ชื่ออังกฤษ"],["emoji","อีโมจิ (ไม่บังคับ)"]],show:r=>`${r.th} · ${r.en} ${r.emoji||""}`},
+  synopses:{label:"เรื่องย่อ",fields:[["series_key","เรื่อง","series"],["body","เรื่องย่อ","long"]],show:r=>r.body},
+  characters:{label:"ตัวละคร",fields:[["series_key","เรื่อง","series"],["name","ชื่อตัวละคร"]],show:r=>r.name},
+  quotes:{label:"คำพูดเด็ด",fields:[["series_key","เรื่อง","series"],["body","คำพูด","long"],["speaker","คนพูด"]],show:r=>`“${r.body}” — ${r.speaker}`},
+  trivia:{label:"ความรู้อนิเมะ",fields:[["series_key","เรื่อง","series"],["question","คำถาม","long"],["answer","คำตอบที่ถูก"],["distractors","ตัวเลือกผิด","choices"],["note","หมายเหตุตอนเฉลย"]],show:r=>r.question},
+  series_questions:{label:"คำถามรายเรื่อง",fields:[["series_key","เรื่อง","series"],["question","คำถาม","long"],["answer","คำตอบที่ถูก"],["distractors","ตัวเลือกผิด","choices"],["spoiler","ภาคล่าสุด (สปอยล์)","bool"]],show:r=>r.question+(r.spoiler?" · ภาคล่าสุด":"")}
+};
+const ERR={"23514":"ตัวเลือกผิดต้องมี 3 ตัว ไม่ซ้ำกัน และไม่ซ้ำกับคำตอบที่ถูก","23503":"ลบเรื่องที่ยังมีเนื้อหาไม่ได้ ลบเนื้อหาของเรื่องนี้ก่อน","22023":"กรอกข้อมูลให้ครบ"};
+const fail=(what,err)=>say(`${what}ไม่สำเร็จ: ${ERR[err.code]||err.message}`);
+const loadEmails=async()=>{emails=await c.rpc("list_allowed");render()};
+const loadDeck_=async()=>{deck=await c.rpc("admin_deck");render()};
+const title=k=>deck.series.find(x=>x.key===k)?.th||k;
+
+const emailsView=()=>{
   const mine=me.email.toLowerCase();
-  $("app").innerHTML=`<section class="card"><h3>บัญชีที่ใช้งานได้</h3>
-    <p class="hint">อีเมล Google ในรายการนี้สร้างชุดคำถามได้ ผู้ดูแลจัดการรายการนี้ได้ด้วย</p>
+  return `<section class="card"><h3>บัญชีที่ใช้งานได้</h3>
+    <p class="hint">อีเมล Google ในรายการนี้สร้างชุดคำถามได้ ผู้ดูแลจัดการรายการนี้และแก้คำถามในตัวได้ด้วย</p>
     <form class="row" id="add" style="margin:12px 0"><label class="fld grow"><span>อีเมล Google</span><input id="em" type="email" required autocomplete="off"></label>
       <button class="chip" type="button" id="isadm" aria-pressed="false">ผู้ดูแล</button><button class="btn" type="submit">เพิ่ม</button></form>
     <ul class="list" id="emails">${emails.map(x=>`<li><span class="grow">${esc(x.email)} <small>${x.admin?"ผู้ดูแล":"พิธีกร"}</small></span>${x.email===mine?`<small>บัญชีของคุณ</small>`:`<button class="mini" data-role="${esc(x.email)}" data-admin="${!x.admin}">${x.admin?"ลดเป็นพิธีกร":"ตั้งเป็นผู้ดูแล"}</button><button class="mini" data-rm="${esc(x.email)}" aria-label="เอา ${esc(x.email)} ออก">เอาออก</button>`}</li>`).join("")}</ul></section>`;
 };
+const field=([name,label,type])=>{
+  const v=edit[name];
+  if(type==="series")return `<label class="fld"><span>${label}</span><select name="${name}" class="chip sel" required><option value="">เลือกเรื่อง</option>${deck.series.map(x=>`<option value="${esc(x.key)}"${v===x.key?" selected":""}>${esc(x.th)}</option>`).join("")}</select></label>`;
+  if(type==="long")return `<label class="fld"><span>${label}</span><textarea name="${name}" required>${esc(v??"")}</textarea></label>`;
+  if(type==="choices")return `<div class="d3">${[0,1,2].map(j=>`<label class="fld"><span>${label} ${j+1}</span><input name="d${j}" required value="${esc(v?.[j]??"")}"></label>`).join("")}</div>`;
+  if(type==="bool")return `<label class="row"><input type="checkbox" name="${name}"${v?" checked":""}> ${label}</label>`;
+  const locked=name==="key"&&edit.id!==undefined;
+  return `<label class="fld"><span>${label}</span><input name="${name}" value="${esc(v??"")}"${name==="emoji"?"":" required"}${locked?" readonly":""}></label>`;
+};
+const deckView=()=>{
+  if(!deck)return `<p class="ask">กำลังโหลดคำถาม…</p>`;
+  const K=KINDS[kind],rows=deck[kind].filter(r=>(kind==="series"||!fser||r.series_key===fser)&&(!fq||JSON.stringify(Object.values(r)).toLowerCase().includes(fq.toLowerCase())));
+  return `<div class="opts">${Object.entries(KINDS).map(([k,x])=>`<button class="chip" data-kind="${k}" aria-pressed="${k===kind}">${x.label} (${deck[k].length})</button>`).join("")}</div>
+    <div class="row" style="margin-bottom:12px">${kind==="series"?"":`<select id="fser" class="chip sel" aria-label="กรองตามเรื่อง"><option value="">ทุกเรื่อง</option>${deck.series.map(x=>`<option value="${esc(x.key)}"${fser===x.key?" selected":""}>${esc(x.th)}</option>`).join("")}</select>`}
+      <label class="fld grow"><input id="fq" type="search" placeholder="ค้นหา" aria-label="ค้นหา" value="${esc(fq)}"></label><button class="btn" data-addrow>เพิ่ม${K.label}</button></div>
+    ${edit?`<form class="card qed" id="rowform"><h3>${edit.id===undefined?"เพิ่ม":"แก้"}${K.label}</h3>${K.fields.map(field).join("")}
+      <div class="acts"><button class="btn" type="submit">บันทึก</button><button class="btn alt" type="button" data-cancel>ยกเลิก</button>${edit.id!==undefined?`<button class="btn alt" type="button" data-delrow>ลบ</button>`:""}</div></form>`:""}
+    <p class="hint">${rows.length} รายการ</p>
+    <ul class="list" id="rows">${rows.slice(0,limit).map(r=>`<li><span class="grow">${esc(K.show(r))}${kind==="series"?` <small>${esc(r.key)}</small>`:` <small>${esc(title(r.series_key))}</small>`}</span><button class="mini" data-edit="${esc(kind==="series"?r.key:r.id)}">แก้</button></li>`).join("")}</ul>
+    ${rows.length>limit?`<button class="btn alt" data-more>แสดงเพิ่ม</button>`:""}`;
+};
+const render=()=>{
+  $("who").innerHTML=whoHtml(me);
+  if(!me?.admin){$("app").innerHTML=`<p class="big-msg">${me?.email?"หน้านี้สำหรับผู้ดูแลเท่านั้น":"เข้าสู่ระบบด้วย Google ด้วยบัญชีผู้ดูแล"}</p>`;return}
+  const focus=document.activeElement?.id; // keep typing in the search box across re-renders
+  $("app").innerHTML=`<div class="opts"><button class="chip" data-tab="emails" aria-pressed="${tab==="emails"}">บัญชี</button><button class="chip" data-tab="deck" aria-pressed="${tab==="deck"}">คำถามในตัว</button></div>`+(tab==="emails"?emailsView():deckView());
+  if(focus==="fq"){const f=$("fq");f.focus();f.setSelectionRange(f.value.length,f.value.length)}
+};
 document.addEventListener("submit",async e=>{
-  if(e.target.id!=="add")return;
   e.preventDefault();
-  try{await c.rpc("allow_email",{p_email:$("em").value,p_admin:$("isadm").getAttribute("aria-pressed")==="true"});say("เพิ่มแล้ว",true);await load()}
-  catch(err){say("เพิ่มไม่สำเร็จ: "+err.message)}
+  if(e.target.id==="add"){
+    try{await c.rpc("allow_email",{p_email:$("em").value,p_admin:$("isadm").getAttribute("aria-pressed")==="true"});say("เพิ่มแล้ว",true);await loadEmails()}
+    catch(err){fail("เพิ่ม",err)}
+  }else if(e.target.id==="rowform"){
+    const f=new FormData(e.target),row={};
+    for(const [name,,type] of KINDS[kind].fields)row[name]=type==="choices"?[0,1,2].map(j=>f.get("d"+j)):type==="bool"?f.has(name):f.get(name);
+    if(kind!=="series"&&edit.id!==undefined)row.id=edit.id;
+    if(kind==="series"&&edit.id===undefined&&deck.series.some(x=>x.key===row.key))return say("รหัสเรื่องนี้มีอยู่แล้ว");
+    try{await c.rpc("deck_save",{p_kind:kind,p_row:row});edit=null;say("บันทึกแล้ว",true);await loadDeck_()}
+    catch(err){fail("บันทึก",err)}
+  }
 });
+document.addEventListener("input",e=>{if(e.target.id==="fq"){fq=e.target.value;limit=50;render()}});
+document.addEventListener("change",e=>{if(e.target.id==="fser"){fser=e.target.value;limit=50;render()}});
 document.addEventListener("click",async e=>{
   const b=e.target.closest("button");if(!b)return;
+  const d=b.dataset;
   try{
     if(b.id==="isadm")b.setAttribute("aria-pressed",String(b.getAttribute("aria-pressed")!=="true"));
     else if(b.hasAttribute("data-login"))await loginGoogle(c);
     else if(b.hasAttribute("data-logout")){await c.sb.auth.signOut();me=null;say("");render()}
-    else if(b.dataset.role){await c.rpc("allow_email",{p_email:b.dataset.role,p_admin:b.dataset.admin==="true"});say("เปลี่ยนสิทธิ์แล้ว",true);await load()}
-    else if(b.dataset.rm){if(confirm(`เอา ${b.dataset.rm} ออก? บัญชีนี้จะเข้าถึงชุดคำถามของตัวเองไม่ได้จนกว่าจะเพิ่มกลับ`)){await c.rpc("disallow_email",{p_email:b.dataset.rm});say("เอาออกแล้ว",true);await load()}}
-  }catch(err){say("ทำรายการไม่สำเร็จ: "+err.message)}
+    else if(d.tab){tab=d.tab;say("");render();if(tab==="deck"&&!deck)await loadDeck_()}
+    else if(d.kind){kind=d.kind;edit=null;limit=50;say("");render()}
+    else if(b.hasAttribute("data-more")){limit+=50;render()}
+    else if(b.hasAttribute("data-addrow")){edit={series_key:fser||undefined};say("");render();$("rowform").scrollIntoView({block:"center"})}
+    else if(d.edit){const r=deck[kind].find(x=>String(kind==="series"?x.key:x.id)===d.edit);edit={...r,id:kind==="series"?r.key:r.id};say("");render();$("rowform").scrollIntoView({block:"center"})}
+    else if(b.hasAttribute("data-cancel")){edit=null;render()}
+    else if(b.hasAttribute("data-delrow")){if(confirm(`ลบ${KINDS[kind].label}นี้? ลบแล้วกู้คืนได้จากบันทึกการแก้ไขเท่านั้น`)){await c.rpc("deck_delete",{p_kind:kind,p_id:String(edit.id)});edit=null;say("ลบแล้ว",true);await loadDeck_()}}
+    else if(d.role){await c.rpc("allow_email",{p_email:d.role,p_admin:d.admin==="true"});say("เปลี่ยนสิทธิ์แล้ว",true);await loadEmails()}
+    else if(d.rm){if(confirm(`เอา ${d.rm} ออก? บัญชีนี้จะเข้าถึงชุดคำถามของตัวเองไม่ได้จนกว่าจะเพิ่มกลับ`)){await c.rpc("disallow_email",{p_email:d.rm});say("เอาออกแล้ว",true);await loadEmails()}}
+  }catch(err){fail("ทำรายการ",err)}
 });
 (async()=>{
   if(typeof supabase==="undefined")return say("โหลดระบบเชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช");
   c=await showClient("sb-host",false);
   if(c.uid&&!c.anonymous)me=await c.rpc("me");
-  if(me?.admin)await load();else render();
+  if(me?.admin)await loadEmails();else render();
 })().catch(()=>say("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช"));
 }
 </script>

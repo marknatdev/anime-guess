@@ -1,4 +1,4 @@
-// End-to-end checks. Run: npm test   (BASE=https://... npm test to hit the live site)
+// End-to-end checks. Run: npm test   (BASE=http://localhost:PORT npm test to use a server you started)
 // Needs the local Supabase stack (npx supabase start) and internet for the CDN scripts.
 import {test, before, after} from "node:test";
 import assert from "node:assert/strict";
@@ -11,6 +11,8 @@ const data = require("../questions.js");
 let BASE = process.env.BASE, server, browser;
 
 before(async () => {
+  // Pages pick the production database on any other host, and these tests sign in, create rooms and write rows.
+  if (BASE && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(BASE)) throw new Error("tests never touch production: BASE must be localhost");
   if (!BASE) {
     server = spawn(process.execPath, ["tools/serve.mjs", "5179"], {stdio: "ignore"});
     BASE = "http://localhost:5179";
@@ -22,12 +24,19 @@ after(async () => {
   await browser?.close(); server?.kill();
   // drop the allowlist rows test accounts added
   await fetch(data.DB.url + "/rest/v1/allowed_emails?email=like.*%40example.test", {method: "DELETE", headers: {apikey: LOCAL_SECRET}});
+  // and any throwaway built-in series a failed run left behind (children first)
+  for (const t of ["synopses", "characters", "quotes", "trivia", "series_questions"])
+    await fetch(`${data.DB.url}/rest/v1/${t}?series_key=like.zz_test*`, {method: "DELETE", headers: {apikey: LOCAL_SECRET}});
+  await fetch(data.DB.url + "/rest/v1/series?key=like.zz_test*", {method: "DELETE", headers: {apikey: LOCAL_SECRET}});
 });
 
 // The local stack's secret key, read from `supabase status`: GitHub push protection rejects the key in commits. Tests only ever talk to localhost.
 const LOCAL_SECRET = JSON.parse(require("node:child_process").execSync("npx supabase status -o json", {stdio: ["ignore", "pipe", "ignore"]}).toString().replace(/^[^{]*/, "")).SECRET_KEY;
 // An email/password account on the local stack stands in for a Google login (docs/adr/0005).
-const account = async ({allowed = true, admin = false} = {}) => {
+// One account per role per run: password sign-ups are rate limited per IP.
+const accounts = {};
+const account = (opts = {}) => accounts[JSON.stringify(opts)] ??= newAccount(opts);
+const newAccount = async ({allowed = true, admin = false} = {}) => {
   const email = `t${Date.now()}${Math.random().toString(36).slice(2, 7)}@example.test`;
   const r = await fetch(data.DB.url + "/auth/v1/signup", {method: "POST", headers: {apikey: data.DB.key, "content-type": "application/json"}, body: JSON.stringify({email, password: "test-password-1"})});
   const session = await r.json();
@@ -297,4 +306,60 @@ test("show mode: host plays their own set in order; an open answer shows only at
   await host.click("[data-next]");
   await host.waitForFunction(() => window.__host.st.phase === "end");
   for (const p of [host, a]) assert.deepEqual(p.errors, []);
+});
+
+test("admin edits the built-in deck: a new series and question reach the solo deck, then go again", async () => {
+  // Only a throwaway series is touched: the local database is not reset between runs.
+  const admin = await account({admin: true});
+  const key = "zz_test_" + Date.now();
+  const soloDeck = async () => (await fetch(data.DB.url + "/rest/v1/rpc/solo_deck", {method: "POST", headers: {apikey: data.DB.key, "content-type": "application/json"}, body: "{}"})).json();
+  const save = async () => { await a.evaluate(() => { document.getElementById("msg").className = "msg"; }); await a.click('#rowform button[type=submit]'); await a.waitForSelector("#msg.ok, #msg.no"); return a.locator("#msg").innerText(); };
+  const a = await signedIn(admin.session);
+  a.on("dialog", d => d.accept());
+  await a.goto(BASE + "/admin.html");
+  await a.click('[data-tab="deck"]');
+  await a.click('[data-kind="series"]');
+  await a.click("[data-addrow]");
+  await a.fill('#rowform [name="key"]', key);
+  await a.fill('#rowform [name="th"]', "เรื่องทดสอบ");
+  await a.fill('#rowform [name="en"]', "Test Series");
+  assert.match(await save(), /บันทึกแล้ว/);
+  await a.click('[data-kind="series_questions"]');
+  await a.click("[data-addrow]");
+  await a.selectOption('#rowform [name="series_key"]', key);
+  await a.fill('#rowform [name="question"]', "คำถามทดสอบ?");
+  await a.fill('#rowform [name="answer"]', "ถูก");
+  await a.fill('#rowform [name="d0"]', "ผิด1");
+  await a.fill('#rowform [name="d1"]', "ผิด2");
+  await a.fill('#rowform [name="d2"]', "ถูก");
+  assert.match(await save(), /ตัวเลือกผิดต้องมี 3 ตัว/);
+  await a.fill('#rowform [name="d2"]', "ผิด3");
+  assert.match(await save(), /บันทึกแล้ว/);
+  await a.selectOption("#fser", key);
+  await a.click("#rows [data-edit]");
+  await a.fill('#rowform [name="question"]', "คำถามแก้แล้ว?");
+  assert.match(await save(), /บันทึกแล้ว/);
+  let d = await soloDeck();
+  assert.equal(d.TT[key][0], "เรื่องทดสอบ");
+  assert.equal(d.A[key][0][0], "คำถามแก้แล้ว?", "the edit reaches the solo deck");
+  // a series with content cannot go; once empty it can
+  await a.click('[data-kind="series"]');
+  await a.fill("#fq", key);
+  await a.click("#rows [data-edit]");
+  await a.evaluate(() => { document.getElementById("msg").className = "msg"; });
+  await a.click("[data-delrow]");
+  await a.waitForSelector("#msg.no");
+  assert.match(await a.locator("#msg").innerText(), /ลบเรื่องที่ยังมีเนื้อหาไม่ได้/);
+  await a.click('[data-kind="series_questions"]');
+  await a.click("#rows [data-edit]");
+  await a.evaluate(() => { document.getElementById("msg").className = "msg"; });
+  await a.click("[data-delrow]");
+  await a.waitForSelector("#msg.ok");
+  await a.click('[data-kind="series"]');
+  await a.click("#rows [data-edit]");
+  await a.click("[data-delrow]");
+  await a.waitForFunction(() => /ลบแล้ว/.test(document.getElementById("msg").textContent) && !document.querySelector("#rows [data-edit]"));
+  d = await soloDeck();
+  assert.equal(d.TT[key], undefined, "the series is gone");
+  assert.deepEqual(a.errors, []);
 });

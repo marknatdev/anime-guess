@@ -11,7 +11,7 @@ Terms used in code, tests and docs. Thai UI words in brackets.
 - **Steal** [แย่งตอบ] — after a wrong answer, the turn passes to the next contestant in the buzz queue, or buzzing reopens. The host chooses which in the settings, and how many points a wrong answer costs. A contestant who answered wrong cannot buzz again on the same question.
 - **Team** [ทีม] — contestants pick a team when they join; the host can move them before the game starts. Team score is the sum of its members' points.
 - **Room** [ห้อง] — one running show, joined with a room code or QR.
-- **Built-in deck** [คำถามในตัว] — the questions that ship with the site, stored in the database and used by the solo game and the show. Only admins edit them.
+- **Built-in deck** [คำถามในตัว] — the questions that ship with the site, stored in the database and used by the solo game and the show. Only admins edit them, on `admin.html`; every edit is logged.
 - **Question set** [ชุดคำถาม] — a host's own questions, private to the host, written on `sets.html`. A question is either multiple choice (the answer plus three distractors, read aloud by the host) or open (the host judges the spoken answer; the answer shows only at the reveal). A set plays in the order written, or shuffled.
 - **Allowlist** [บัญชีที่ใช้งานได้] — the Google emails that may write question sets. Admins manage it on `admin.html`.
 - **Snapshot** [สำเนา] — the last built-in deck the solo game loaded, cached in the browser and used when the database cannot be reached.
