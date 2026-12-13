@@ -147,6 +147,15 @@ test("landing page: counts from the deck, links to every mode, joins a room by c
   assert.match(await p.locator("#lv3").innerText(), /ข้อ/);
   for (const href of ["solo.html", "host.html", "sets.html", "privacy.html"])
     assert.ok(await p.locator(`a[href="${href}"]`).count(), href);
+  // the hamburger menu opens, closes on Escape and on a click outside
+  assert.ok(!(await p.locator("#menu").isVisible()));
+  await p.click("#burger");
+  assert.ok(await p.locator('#menu a[href="queue-host.html"]').isVisible(), "the menu shows every mode");
+  assert.equal(await p.getAttribute("#burger", "aria-expanded"), "true");
+  await p.keyboard.press("Escape");
+  assert.ok(!(await p.locator("#menu").isVisible()), "Escape closes it");
+  await p.click("#burger"); await p.click("h1");
+  assert.ok(!(await p.locator("#menu").isVisible()), "a click outside closes it");
   await p.fill("#room", "ab12");
   await p.click("#join button");
   await p.waitForURL(/play\.html\?room=AB12$/);

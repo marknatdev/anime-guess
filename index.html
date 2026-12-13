@@ -41,13 +41,37 @@
 .shows span{border:2px solid var(--line);background:var(--paper);border-radius:999px;padding:4px 12px;font-size:15px}
 footer{margin-top:40px;border-top:3px solid var(--line);padding-top:14px}
 @media(max-width:800px){.modes,.levels{grid-template-columns:minmax(0,1fr)}}
+/* hamburger menu */
+.menu{position:relative}
+.burger{width:52px;height:48px;border:3px solid var(--line);border-radius:8px;background:var(--paper);box-shadow:4px 4px 0 var(--line);display:grid;place-content:center;gap:5px;cursor:pointer}
+.burger span{display:block;width:24px;height:3px;border-radius:2px;background:var(--ink);transition:transform .2s,opacity .2s}
+.burger[aria-expanded=true] span:nth-child(1){transform:translateY(8px) rotate(45deg)}
+.burger[aria-expanded=true] span:nth-child(2){opacity:0}
+.burger[aria-expanded=true] span:nth-child(3){transform:translateY(-8px) rotate(-45deg)}
+.menu nav{position:absolute;right:0;top:calc(100% + 10px);z-index:20;min-width:250px;display:grid;background:var(--paper);border:3px solid var(--line);border-radius:10px;box-shadow:5px 5px 0 var(--line);padding:6px;animation:drop .15s ease-out}
+.menu nav[hidden]{display:none}
+.menu nav a{color:var(--ink);font:600 17px/1.2 Mitr,sans-serif;text-decoration:none;padding:12px 14px;border-radius:6px}
+.menu nav a:hover,.menu nav a:focus-visible{background:var(--yel);color:#141414}
+.menu nav a+a{border-top:2px dashed var(--line)}
+@keyframes drop{from{opacity:0;transform:translateY(-6px)}}
+@media(prefers-reduced-motion:reduce){.burger span,.menu nav{transition:none;animation:none}}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
     <h1><span class="mark">ทาย</span>อนิเมะ</h1>
-    <p class="nav"><a href="solo.html">เล่นคนเดียว</a><a href="host.html">จัดเกม (จอพิธีกร)</a><a href="sets.html">สร้างชุดคำถาม</a><a href="queue-host.html">คิวเพลง</a></p>
+    <div class="menu">
+      <button class="burger" id="burger" aria-expanded="false" aria-controls="menu" aria-label="เมนู"><span></span><span></span><span></span></button>
+      <nav id="menu" hidden aria-label="เมนูหลัก">
+        <a href="solo.html">🎯 เล่นคนเดียว</a>
+        <a href="host.html">🎤 จัดเกม (จอพิธีกร)</a>
+        <a href="play.html">🔔 เข้าร่วมเกม</a>
+        <a href="sets.html">✏️ สร้างชุดคำถาม</a>
+        <a href="queue-host.html">🎵 คิวเพลง</a>
+        <a href="privacy.html">🔒 นโยบายความเป็นส่วนตัว</a>
+      </nav>
+    </div>
   </header>
 
   <section class="panel hero">
@@ -135,6 +159,12 @@ footer{margin-top:40px;border-top:3px solid var(--line);padding-top:14px}
 <script>
 {
 const $=id=>document.getElementById(id);
+/* hamburger menu: toggles, closes on Escape, on a click outside and after picking a link */
+const burger=$("burger"),menu=$("menu");
+const setMenu=open=>{menu.hidden=!open;burger.setAttribute("aria-expanded",open);if(open)menu.querySelector("a").focus()};
+burger.addEventListener("click",()=>setMenu(menu.hidden));
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!menu.hidden){setMenu(false);burger.focus()}});
+document.addEventListener("click",e=>{if(!menu.hidden&&!e.target.closest(".menu"))setMenu(false)});
 $("join").addEventListener("submit",e=>{
   e.preventDefault();
   const code=$("room").value.toUpperCase().replace(/[^A-Z0-9]/g,"");
