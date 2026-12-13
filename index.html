@@ -25,7 +25,7 @@
 .join input{font:700 26px/1 Mitr,sans-serif;letter-spacing:.12em;text-transform:uppercase;text-align:center}
 .join p{flex-basis:100%;text-align:center;margin:0;font:600 20px/1.3 Mitr,sans-serif}
 .sec{font:600 clamp(24px,4vw,32px)/1.2 Mitr,sans-serif;margin:34px 0 14px}
-.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
 .modes .card{display:flex;flex-direction:column;gap:8px}
 .modes .card p{margin:0;color:var(--mute)}
 .modes .card ul{margin:0;padding-left:20px}
@@ -47,7 +47,7 @@ footer{margin-top:40px;border-top:3px solid var(--line);padding-top:14px}
 <div class="wrap">
   <header>
     <h1><span class="mark">ทาย</span>อนิเมะ</h1>
-    <p class="nav"><a href="solo.html">เล่นคนเดียว</a><a href="host.html">จัดเกม (จอพิธีกร)</a><a href="sets.html">สร้างชุดคำถาม</a></p>
+    <p class="nav"><a href="solo.html">เล่นคนเดียว</a><a href="host.html">จัดเกม (จอพิธีกร)</a><a href="sets.html">สร้างชุดคำถาม</a><a href="queue-host.html">คิวเพลง</a></p>
   </header>
 
   <section class="panel hero">
@@ -97,6 +97,16 @@ footer{margin-top:40px;border-top:3px solid var(--line);padding-top:14px}
       </ul>
       <a class="btn" href="sets.html">สร้างชุดคำถาม</a>
     </section>
+    <section class="card">
+      <h3>คิวเพลง</h3>
+      <p>เปิดเพลงในงานปาร์ตี้ ให้เพื่อนเลือกเพลงต่อคิว</p>
+      <ul>
+        <li>เปิดจอเล่นเพลงบนทีวีหรือโน้ตบุ๊ก</li>
+        <li>เพื่อนสแกน QR ค้นเพลงจาก YouTube แล้วต่อคิว</li>
+        <li>เจ้าของคิวข้าม ลบ เลื่อนลำดับ หรืออนุมัติเพลงจากมือถือ</li>
+      </ul>
+      <a class="btn" href="queue-host.html">เปิดคิวเพลง</a>
+    </section>
   </div>
 
   <h2 class="sec">ง่าย กลาง ยาก เลือกได้</h2>
@@ -128,7 +138,8 @@ const $=id=>document.getElementById(id);
 $("join").addEventListener("submit",e=>{
   e.preventDefault();
   const code=$("room").value.toUpperCase().replace(/[^A-Z0-9]/g,"");
-  if(code.length>=4)location.href="play.html?room="+code;
+  if(code.length===5)location.href="queue.html?q="+code; // a music queue code (docs/adr/0007)
+  else if(code.length>=4)location.href="play.html?room="+code;
 });
 const show=()=>{
   const all=build("all","all",true),n=k=>all.filter(q=>q.lv===k).length,fmt=v=>v.toLocaleString("th-TH");

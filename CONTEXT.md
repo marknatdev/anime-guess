@@ -22,3 +22,16 @@ Terms used in code, tests and docs. Thai UI words in brackets.
 - **Difficulty** [ระดับ] — every built-in question has a level: easy [ง่าย], medium [กลาง] or hard [ยาก]. Solo and the host pick one level, or every level [ทุกระดับ], where each run of questions goes from easy to hard. An emoji question takes its series' emoji level. Question sets have no levels.
 - **Snapshot** [สำเนา] — the last built-in deck the solo game loaded, cached in the browser and used when the database cannot be reached.
 - **Admin** [ผู้ดูแล] — an allowlisted Google account that may manage the allowlist and edit the built-in deck. The first admin is added in the Supabase dashboard.
+
+## Music queue
+
+A separate party app on the same site: guests scan a QR code and add YouTube songs to play after the current one. Its words are kept apart from the show's (its queue is not the buzz queue).
+
+- **Jukebox** [คิวเพลง] — one running music queue, with a 5-letter code (show rooms have 4). Anyone can open one, signed in anonymously. Deleted 2 days after its last song or setting change.
+- **Owner** [เจ้าของคิว] — the person who opened the jukebox. Controls it from `queue-host.html` on their phone: play, pause, skip, remove, reorder (↑/↓, "play next", or drag), the approval switch and the song limit. Only the browser that opened it controls it. The owner adds songs like anyone else, by scanning the QR.
+- **Player screen** [จอเล่นเพลง] — `queue-screen.html` on the TV or laptop that plays the sound, opened from the owner's secret link like the show's big screen. Shows the video full screen, the guests' QR bottom left, and every 2 minutes (and when a song starts) a circle bottom right with the song playing and the next one, for 8 seconds. Needs one tap before it can play sound. It tells the server when a song ends or cannot be played.
+- **Guest** [แขก] — someone who scanned the QR (`queue.html`). Gives a name, sees the song playing and the whole queue with who asked, searches YouTube or pastes a link, and removes their own songs that have not played yet.
+- **Request** [เพลงที่ขอ] — a song a guest added. Queued requests play in order of when they were asked, unless the owner moves them. Asking for a song that is already waiting or playing warns first ("มีคนเพิ่มแล้ว"); the guest can still add it.
+- **Song limit** [โควตาเพลง] — how many requests one guest may have waiting (pending or queued, not playing). Default 2; the owner can change it.
+- **Approval mode** [โหมดอนุมัติ] — off by default. When on, new requests wait as *pending* until the owner approves (they then take their place by request time) or rejects them.
+- **Search** [ค้นเพลง] — YouTube search through our Edge Function: only people in a jukebox, 10 searches per person per hour, results kept 24 hours. Pasting a link costs no search.

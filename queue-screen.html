@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>คิวเพลง · จอเล่นเพลง</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;600&family=Noto+Sans+Thai:wght@400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="style.css?v=1a50062f">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#000}
+#video{position:fixed;inset:0}
+#video iframe{width:100%;height:100%;border:0;display:block}
+/* the guests' QR, bottom left */
+.scan{position:fixed;left:2vmin;bottom:2vmin;background:#fff;color:#141414;border:4px solid #141414;border-radius:12px;padding:1.2vmin;text-align:center;box-shadow:6px 6px 0 #141414;font-family:Mitr,sans-serif}
+.scan svg{display:block;max-width:none;border:0;width:clamp(110px,16vmin,200px);height:auto}
+.scan b{display:block;font-size:clamp(14px,2.2vmin,22px);letter-spacing:.1em}
+.scan small{display:block;font-size:clamp(11px,1.5vmin,15px)}
+/* now playing / next, bottom right: a spinning disc and a bubble, for 8 seconds */
+.np{position:fixed;right:2.5vmin;bottom:2.5vmin;display:flex;align-items:center;gap:1.6vmin;pointer-events:none;
+  transform:scale(.2) translateY(40px);opacity:0;transform-origin:100% 100%;transition:transform .5s cubic-bezier(.2,1.4,.4,1),opacity .3s}
+.np.on{transform:none;opacity:1}
+.np .bub{background:#fff;color:#141414;border:4px solid #141414;border-radius:999px;padding:1.4vmin 3vmin;max-width:min(52vw,640px);box-shadow:6px 6px 0 #141414;font-family:"Noto Sans Thai",sans-serif}
+.np .bub p{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:clamp(13px,2vmin,22px)}
+.np .bub p b{font-family:Mitr,sans-serif}
+.np .bub .k{display:inline-block;background:#e63946;color:#fff;border-radius:6px;padding:0 .5em;margin-right:.4em;font:600 .8em/1.6 Mitr,sans-serif}
+.np .bub .k.nx{background:#141414}
+.disc{width:clamp(110px,17vmin,200px);aspect-ratio:1;border-radius:50%;border:5px solid #141414;background:#141414 center/cover;box-shadow:0 0 0 6px #ffd23f,6px 6px 0 6px #141414;position:relative;animation:spin 6s linear infinite}
+.disc::after{content:"";position:absolute;inset:40%;border-radius:50%;background:#ffd23f;border:3px solid #141414}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.disc{animation:none}.np{transition:opacity .3s}}
+/* idle: nothing playing */
+.idle{position:fixed;inset:0;display:grid;place-items:center;text-align:center;color:#fff;font-family:Mitr,sans-serif;background:radial-gradient(circle at 50% 40%,#2a2a2a,#000)}
+.idle h2{font-size:clamp(28px,6vmin,64px);margin:0 0 2vmin}
+.idle .qr{background:#fff;padding:2vmin;border-radius:16px;display:inline-block}
+.idle .qr svg{width:clamp(200px,36vmin,420px);max-width:none;height:auto;display:block;border:0}
+.idle p{font-size:clamp(16px,3vmin,30px);margin:2vmin 0 0}
+.tap{position:fixed;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.75);color:#fff;font:600 clamp(24px,5vmin,48px)/1.3 Mitr,sans-serif;border:0;width:100%;cursor:pointer;z-index:5}
+.net{position:fixed;top:1vmin;left:50%;transform:translateX(-50%);background:#e63946;color:#fff;font:600 16px Mitr,sans-serif;padding:4px 12px;border-radius:8px;z-index:6}
+.net:empty{display:none}
+</style>
+</head>
+<body>
+<div id="video"></div>
+<div class="idle" id="idle" hidden></div>
+<div class="scan" id="join" hidden></div>
+<div class="np" id="np" aria-live="polite"></div>
+<button class="tap" id="tap">▶ แตะเพื่อเริ่มเล่นเพลง</button>
+<p class="net" id="net"></p>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="questions.js?v=23008eb4"></script>
+<script src="show.js?v=ba297d0e"></script>
+<script src="media.js?v=dae902f0"></script>
+<script>
+{
+// The player screen (CONTEXT: Player screen): no login, opened from the owner's secret link. Plays the song
+// the server says is playing and tells it when that song ends or cannot play (docs/adr/0007).
+const $=id=>document.getElementById(id);
+const qs=new URLSearchParams(location.search),code=(qs.get("q")||"").toUpperCase(),key=qs.get("key")||"";
+let c=null,st=null,player=null,playingId=null,endedId=null,tapped=false,npTimer=null;
+const thumb=v=>`https://i.ytimg.com/vi/${v}/mqdefault.jpg`;
+const qrSvg=(url,s)=>{try{const q=qrcode(0,"M");q.addData(url);q.make();return q.createSvgTag(s,2)}catch(e){return ""}};
+const guestUrl=new URL("queue.html?q="+code,location.href).href;
+
+// Tell the server; on a dropped call (venue wifi) try again while that song is still the one playing.
+const ended=id=>{endedId=id;c.rpc("jukebox_ended",{p_code:code,p_key:key,p_req:id}).catch(()=>setTimeout(()=>{if(st?.playing?.id===id)ended(id)},3000))};
+// Built once per song, outside render(), so state changes never restart it.
+const syncPlayer=()=>{
+  const p=st.playing;
+  if((p?.id||null)!==playingId){
+    player?.stop();player=null;playingId=p?.id||null;
+    if(p){
+      const id=p.id;
+      player=ytPlayer($("video"),p.video,0,e=>{
+        if(e==="blocked"){tapped=false;$("tap").hidden=false;return} // no tap yet: ask for one
+        ended(id); // 2/5/100/101/150: bad id, gone, or embedding is off: skip it
+      },{w:"100%",h:"100%",onEnd:()=>ended(id)});
+      showNow();
+    }
+  }
+  if(player)(st.paused||!tapped||playingId===endedId?player.pause:player.play)(); // never replay a song that ended
+};
+
+// now playing and next, for 8 seconds: when a song starts and every 2 minutes
+const showNow=(again=true)=>{
+  const p=st?.playing;if(!p)return;
+  if(!again&&!$("np").classList.contains("on"))return; // only refresh what is on screen
+  const n=st.queue[0];
+  $("np").innerHTML=`<div class="bub"><p><span class="k">กำลังเล่น</span><b>${esc(p.title)}</b> · ${esc(p.name)}</p><p><span class="k nx">ถัดไป</span>${n?`${esc(n.title)} · ${esc(n.name)}`:"ยังไม่มี สแกน QR ขอเพลงได้เลย"}</p></div><div class="disc" style="background-image:url('${thumb(p.video)}')"></div>`;
+  if(!again)return;
+  $("np").classList.add("on");
+  clearTimeout(npTimer);npTimer=setTimeout(()=>$("np").classList.remove("on"),8000);
+};
+setInterval(showNow,120000);
+
+const render=()=>{
+  const p=st.playing;
+  $("idle").hidden=!!p;$("join").hidden=!p;
+  if(!p)$("idle").innerHTML=`<div><h2>สแกนเพื่อขอเพลง</h2><div class="qr">${qrSvg(guestUrl,6)}</div><p>รหัสคิว <b>${esc(st.code)}</b>${st.queue.length?"":" · คิวว่าง"}</p></div>`;
+};
+
+$("tap").addEventListener("click",()=>{tapped=true;$("tap").hidden=true;if(st)syncPlayer()});
+
+(async()=>{
+  if(!code||!key)return $("net").textContent="ลิงก์จอเล่นเพลงไม่ครบ ขอลิงก์ใหม่จากหน้าเจ้าของคิว";
+  if(typeof supabase==="undefined")return $("net").textContent="โหลดระบบเชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช";
+  $("join").innerHTML=`${qrSvg(guestUrl,3)}<b>${esc(code)}</b><small>สแกนขอเพลง</small>`;
+  c=await showClient("sb-screen",false);
+  watchRoom(c,code,{topic:"jukebox:",
+    get:()=>c.rpc("jukebox_screen",{p_code:code,p_key:key}),
+    onState:s=>{if(!s){$("net").textContent="ลิงก์จอไม่ถูกต้องหรือคิวปิดแล้ว ขอลิงก์ใหม่จากหน้าเจ้าของคิว";return}
+      st=s;$("net").textContent="";render();syncPlayer();showNow(false)},
+    onStatus:s=>{$("net").textContent=s==="SUBSCRIBED"?"":"การเชื่อมต่อหลุด กำลังต่อใหม่…"},
+    onError:()=>{$("net").textContent="โหลดคิวไม่ได้ ตรวจอินเทอร์เน็ต"}});
+})().catch(()=>{$("net").textContent="เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช"});
+window.__jscreen={get st(){return st},get player(){return player}}; // for automated tests
+}
+</script>
+</body>
+</html>

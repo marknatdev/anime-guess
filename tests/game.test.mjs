@@ -556,7 +556,7 @@ const fakeMedia = async p => {
   wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(16000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write("data", 36); wav.writeUInt32LE(n * 2, 40);
   await p.context().route("https://media.test/**", r => r.fulfill(r.request().url().endsWith(".png") ? {contentType: "image/png", body: png} : {contentType: "audio/wav", body: wav}));
   await p.context().route("https://www.youtube.com/iframe_api", r => r.fulfill({contentType: "text/javascript", body: `
-    window.YT = {Player: class { constructor(el, o) { window.__yt = {o, calls: []}; setTimeout(() => o.events.onReady({target: this})); }
+    window.YT = {Player: class { constructor(el, o) { window.__yt = {o, calls: [], end: () => o.events.onStateChange({data: 0}), fail: c => o.events.onError({data: c})}; setTimeout(() => o.events.onReady({target: this})); }
       playVideo() { __yt.calls.push("play"); } pauseVideo() { __yt.calls.push("pause"); } seekTo(t) { __yt.calls.push("seek " + t); } destroy() { __yt.calls.push("destroy"); } }};
     onYouTubeIframeAPIReady();`}));
 };
@@ -609,4 +609,110 @@ test("picture/music round: the picture unblurs, music pauses on a buzz and plays
   await screen.waitForFunction(() => window.__screen.st.phase === "reveal" && window.__yt.calls.at(-1) === "play");
   assert.ok(!(await screen.locator(".tune .cover").isVisible()), "the reveal uncovers the video");
   for (const p of [host, a, screen]) assert.deepEqual(p.errors, []);
+});
+
+// Music queue (CONTEXT: Music queue). The search function is faked: tests never call YouTube.
+const fakeSearch = async p => {
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+  await p.context().route("https://i.ytimg.com/**", r => r.fulfill({contentType: "image/png", body: png}));
+  await p.context().route("**/functions/v1/yt-search", r => {
+    if (r.request().method() === "OPTIONS") return r.fulfill({status: 200, headers: {"access-control-allow-origin": "*", "access-control-allow-headers": "*"}});
+    const b = r.request().postDataJSON(), cors = {"access-control-allow-origin": "*"};
+    if (b.url) return r.fulfill({headers: cors, contentType: "application/json", body: JSON.stringify({title: "Pasted song"})});
+    if (b.q === "too many") return r.fulfill({status: 429, headers: cors, contentType: "application/json", body: '{"error":"search limit"}'});
+    r.fulfill({headers: cors, contentType: "application/json", body: JSON.stringify({results: [1, 2, 3].map(i => ({video: `vid${i}aaaaaaa`.slice(0, 11), title: `${b.q} ${i}`, channel: "Ch"}))})});
+  });
+};
+const guest = async (code, name) => {
+  const g = await page();
+  await fakeSearch(g);
+  g.on("dialog", d => d.accept());
+  await g.goto(`${BASE}/queue.html?q=${code}`);
+  await g.fill("#nm", name);
+  await g.click("#jf button");
+  await g.waitForFunction(() => window.__queue.st);
+  return g;
+};
+const find = async (g, q) => { await g.fill("#q", q); await g.click("#ff button"); };
+const added = (g, title) => g.waitForFunction(t => document.getElementById("note").textContent.includes(t), title);
+
+test("music queue: guests search and queue, the screen plays in order, the owner moves, skips and approves", async () => {
+  const owner = await page();
+  await fakeSearch(owner);
+  owner.on("dialog", d => d.accept());
+  await owner.goto(BASE + "/queue-host.html");
+  await owner.waitForFunction(() => window.__owner.st?.screen_key);
+  const code = await owner.evaluate(() => window.__owner.st.code);
+  assert.match(code, /^[A-Z0-9]{5}$/);
+
+  const screen = await page();
+  await fakeMedia(screen); await fakeSearch(screen);
+  await screen.goto(await owner.locator("#screenlink").getAttribute("href"));
+  await screen.waitForFunction(() => window.__jscreen.st);
+  assert.ok(await screen.locator("#idle").isVisible(), "an empty queue shows the big QR");
+  await screen.click("#tap");
+
+  // the landing page sends a 5-letter code to the guest page
+  const a = await page();
+  await fakeSearch(a);
+  a.on("dialog", d => d.accept());
+  await a.goto(BASE + "/index.html");
+  await a.fill("#room", code);
+  await a.press("#room", "Enter");
+  await a.waitForURL(/queue\.html\?q=/);
+  await a.fill("#nm", "Ann"); await a.click("#jf button");
+  await a.waitForFunction(() => window.__queue.st);
+
+  await find(a, "idol");
+  await a.click('[data-add="vid1aaaaaaa"]');
+  await screen.waitForFunction(() => window.__yt?.o.videoId === "vid1aaaaaaa" && window.__yt.calls.includes("play"));
+  assert.ok(await screen.locator("#np.on").isVisible(), "the now-playing circle shows when a song starts");
+  await find(a, "idol"); await a.click('[data-add="vid2aaaaaaa"]'); await added(a, "idol 2");
+  await find(a, "idol"); await a.click('[data-add="vid3aaaaaaa"]'); await added(a, "idol 3");
+  await find(a, "idol"); await a.click('[data-add="vid2aaaaaaa"]'); // a third waiting song is over the limit
+  await a.waitForFunction(() => /ครบ 2 เพลง/.test(document.getElementById("note").textContent));
+
+  const b = await guest(code, "Ben");
+  await find(b, "idol"); await b.click('[data-add="vid2aaaaaaa"]'); // a duplicate: the dialog is accepted
+  await b.waitForFunction(() => window.__queue.st.queue.length === 3);
+  await find(b, "https://youtu.be/pastedaaaaa");
+  await b.waitForFunction(() => window.__queue.st.queue.some(q => q.title === "Pasted song"));
+  await find(b, "too many");
+  await b.waitForFunction(() => /ค้นครบ 10 ครั้ง/.test(document.getElementById("note").textContent));
+
+  // the owner moves Ben's pasted song to play next, then the screen's song ends
+  await owner.waitForFunction(() => window.__owner.st.queue.length === 4);
+  const pasted = await owner.evaluate(() => window.__owner.st.queue.find(q => q.title === "Pasted song").id);
+  await owner.click(`[data-to="${pasted}"][data-i="0"]`);
+  await owner.waitForFunction(() => window.__owner.st.queue[0].title === "Pasted song");
+  await screen.evaluate(() => window.__yt.end());
+  await screen.waitForFunction(() => window.__yt.o.videoId === "pastedaaaaa");
+  await a.waitForFunction(() => window.__queue.st.playing?.title === "Pasted song");
+
+  // a video that cannot be embedded is skipped; the owner skips too
+  await screen.evaluate(() => window.__yt.fail(150));
+  await screen.waitForFunction(() => window.__jscreen.st.playing?.title === "idol 2");
+  await owner.waitForFunction(() => window.__owner.st.playing?.title === "idol 2");
+  await owner.click("[data-skip]");
+  await screen.waitForFunction(() => window.__jscreen.st.playing?.title === "idol 3");
+
+  // approval mode: pending shows only to the owner and the guest who asked
+  await owner.check("#approval");
+  await owner.waitForFunction(() => window.__owner.st.approval);
+  await find(a, "later"); await a.click('[data-add="vid1aaaaaaa"]');
+  await a.waitForFunction(() => /รอเจ้าของคิวอนุมัติ/.test(document.getElementById("note").textContent));
+  await owner.waitForFunction(() => window.__owner.st.queue.some(q => q.status === "pending"));
+  assert.ok(!(await b.evaluate(() => window.__queue.st.queue.some(q => q.status === "pending"))), "other guests do not see it");
+  await owner.click("[data-approve]");
+  await b.waitForFunction(() => window.__queue.st.queue.some(q => q.title === "later 1"));
+
+  // a guest removes their own song
+  await b.waitForFunction(() => document.querySelector("#queue [data-del]"));
+  const before = await b.evaluate(() => window.__queue.st.queue.length);
+  await b.click("#queue [data-del]");
+  await b.waitForFunction(n => window.__queue.st.queue.length === n - 1, before);
+
+  await owner.click("[data-pause]");
+  await screen.waitForFunction(() => window.__jscreen.st.paused && window.__yt.calls.at(-1) === "pause");
+  for (const p of [owner, screen, a, b]) assert.deepEqual(p.errors, []);
 });

@@ -39,11 +39,11 @@ const whoHtml=me=>me?.email?`<span>${esc(me.email)}${me.allowed?"":" · บั�
 
 /* Calls onState(room_state) after every change, on (re)subscribe and when the tab wakes: phones sleep and miss pings.
    Phones pass `me` to show up as online; the host gets onPresence(list of online user ids). */
-const watchRoom=(c,code,{onState,onStatus,onPresence,onError,me,get})=>{
+const watchRoom=(c,code,{onState,onStatus,onPresence,onError,me,get,topic="room:"})=>{ // the music queue uses topic "jukebox:"
   let t=null;
   get=get||(()=>c.rpc("room_state",{p_code:code})); // the big screen passes its own reader
   const refresh=()=>{clearTimeout(t);t=setTimeout(async()=>{try{onState(await get())}catch(e){onError?.(e)}},30)};
-  const ch=c.sb.channel("room:"+code,{config:{presence:{key:c.uid||""}}})
+  const ch=c.sb.channel(topic+code,{config:{presence:{key:c.uid||""}}})
     .on("broadcast",{event:"changed"},refresh)
     .on("presence",{event:"sync"},()=>onPresence?.(Object.keys(ch.presenceState())))
     .subscribe(s=>{if(s==="SUBSCRIBED"){refresh();if(me)ch.track(me)}onStatus?.(s)});

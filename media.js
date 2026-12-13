@@ -33,14 +33,16 @@ const loadYT=()=>ytApi||=new Promise(res=>{
   window.onYouTubeIframeAPIReady=res;
   const s=document.createElement("script");s.src="https://www.youtube.com/iframe_api";document.head.append(s);
 });
-const ytPlayer=(box,id,start,onErr)=>{
+// o: {w, h} for the player's size, onEnd when the video finishes (the music queue's player screen).
+const ytPlayer=(box,id,start,onErr,o={})=>{
   let p=null,ready=false,want="pause",gone=false;
   const div=document.createElement("div");box.append(div);
   const apply=()=>{if(ready&&!gone)want==="play"?p.playVideo():p.pauseVideo()};
   loadYT().then(()=>{if(gone)return;
-    p=new YT.Player(div,{width:480,height:270,videoId:id, // the player needs at least 200x200 on the page
+    p=new YT.Player(div,{width:o.w||480,height:o.h||270,videoId:id, // the player needs at least 200x200 on the page
       playerVars:{start,playsinline:1,rel:0,controls:0,disablekb:1},
-      events:{onReady:()=>{ready=true;apply()},onError:e=>onErr(e.data),onAutoplayBlocked:()=>onErr("blocked")}})});
+      events:{onReady:()=>{ready=true;apply()},onError:e=>onErr(e.data),onAutoplayBlocked:()=>onErr("blocked"),
+        onStateChange:e=>{if(e.data===0)o.onEnd?.()}}})});
   return {play:()=>{want="play";apply()},pause:()=>{want="pause";apply()},
     restart:()=>{if(ready)p.seekTo(start,true);apply()}, // a paused player stays paused after a seek
     state:()=>p?.getPlayerState?.(), // 1 = playing
