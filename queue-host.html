@@ -7,18 +7,21 @@
 <title>คิวเพลง · เจ้าของคิว</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;600&family=Noto+Sans+Thai:wght@400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link href="https://fonts.googleapis.com/css2?family=Mali:wght@500;700&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+Thai:wght@400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="style.css?v=1a50062f">
+<link rel="stylesheet" href="queue.css?v=4c4f7709">
 <style>
 .stack{display:grid;gap:14px}
 .stack h3{margin:0 0 8px}
 .now{display:flex;gap:12px;align-items:center}
 .now img,.songs img{width:96px;aspect-ratio:16/9;object-fit:cover;border:2px solid var(--line);border-radius:6px;flex:none;background:var(--line)}
-.now b{font:600 18px/1.3 Mitr,sans-serif;overflow-wrap:anywhere}
+.now b{font-size:18px;line-height:1.3;overflow-wrap:anywhere}
 .ctl{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
 .songs{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.songs li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border:2.5px solid var(--line);border-radius:8px;padding:8px;background:var(--paper);touch-action:pan-y}
-.songs li.drag{position:relative;z-index:2;box-shadow:5px 5px 0 var(--line);opacity:.92}
+.songs li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px;background:var(--paper);touch-action:pan-y}
+/* a note lifted off the page while it is dragged */
+.songs li.drag{position:relative;z-index:2;box-shadow:3px 4px 0 var(--line),10px 16px 18px #1d2b5340;rotate:2deg;scale:1.02;transition:rotate .15s,scale .15s}
+#pend{display:inline-block;background:var(--pink);border-radius:3px;padding:0 6px}
 .songs li.pend{border-style:dashed}
 .songs img{width:64px}
 .songs .t{flex:1;min-width:8em;overflow-wrap:anywhere;font-weight:700}
@@ -43,16 +46,17 @@
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="questions.js?v=23008eb4"></script>
 <script src="show.js?v=ba297d0e"></script>
+<script src="queue-motion.js?v=56759034"></script>
 <script>
 {
 // The owner's controller (CONTEXT: Owner): opens the jukebox, opens the player screen from a secret link,
 // and runs the queue. The rules live in Postgres (docs/adr/0007).
 const $=id=>document.getElementById(id);
 const store={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-let c=null,code=null,watch=null,st=null,online=false,note="";
+let c=null,code=null,watch=null,st=null,online=false,note="",nextSnap=null,lastPend=0;
 const thumb=v=>`https://i.ytimg.com/vi/${v}/mqdefault.jpg`;
 const qrSvg=(url,s)=>{try{const q=qrcode(0,"M");q.addData(url);q.make();return q.createSvgTag(s,2)}catch(e){return ""}};
-const call=(fn,args)=>c.rpc(fn,{p_code:code,...args}).then(()=>watch?.refresh(),()=>say("ทำไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่"));
+const call=(fn,args)=>c.rpc(fn,{p_code:code,...args}).then(()=>watch?.refresh(),()=>{say("ทำไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่");render()}); // render: undo a half-run animation
 const say=t=>{note=t;const n=$("note");if(n)n.textContent=t};
 
 const openJukebox=newCode=>{
@@ -78,7 +82,8 @@ const row=(q,i,n)=>`<li data-id="${q.id}" class="${q.status==="pending"?"pend":"
 const render=()=>{
   if(!st||drag||document.activeElement?.id==="limit")return; // don't wipe what the owner is typing; change re-renders
   const p=st.playing,guest=new URL("queue.html?q="+st.code,location.href).href,screen=new URL(`queue-screen.html?q=${st.code}&key=${st.screen_key}`,location.href).href;
-  const pend=st.queue.filter(q=>q.status==="pending").length;
+  const pend=st.queue.filter(q=>q.status==="pending").length,before=nextSnap||motion.snap($("queue"));
+  nextSnap=null;
   $("app").innerHTML=`<div class="stack">
     <p class="conn${online?"":" off"}">${online?"เชื่อมต่อแล้ว":"กำลังเชื่อมต่อ…"} · แขก ${st.guests} คน</p>
     <section class="card"><h3>รหัสคิว <span class="code" id="code" style="font-size:32px">${esc(st.code)}</span></h3>
@@ -88,17 +93,20 @@ const render=()=>{
         <p class="hint keep">ลิงก์แขก: <a href="${esc(guest)}" target="_blank" rel="noopener">${esc(guest)}</a></p></div></div>
     </section>
     <section class="card"><h3>กำลังเล่น${st.paused?" (หยุดชั่วคราว)":""}</h3>
-      ${p?`<div class="now"><img alt="" src="${thumb(p.video)}"><div><b id="nowtitle">${esc(p.title)}</b><small class="hint keep"> ขอโดย ${esc(p.name)}</small></div></div>`:`<p class="hint keep">ยังไม่มีเพลง เพลงแรกที่แขกขอจะเล่นทันที</p>`}
+      ${p?`<div class="now" id="now"><img alt="" src="${thumb(p.video)}"><div><b id="nowtitle">${esc(p.title)}</b><small class="hint keep"> ขอโดย ${esc(p.name)}</small></div></div>`:`<p class="hint keep">ยังไม่มีเพลง เพลงแรกที่แขกขอจะเล่นทันที</p>`}
       <div class="ctl"><button class="btn${st.paused?"":" alt"}" data-pause>${st.paused?"▶ เล่นต่อ":"⏸ หยุด"}</button><button class="btn alt" data-skip${p?"":" disabled"}>⏭ ข้าม</button></div>
       <p class="msg" id="note" aria-live="polite">${esc(note)}</p>
     </section>
-    <section class="card"><h3>คิวถัดไป (${st.queue.length})${pend?` · รออนุมัติ ${pend}`:""}</h3>
+    <section class="card"><h3>คิวถัดไป (${st.queue.length})${pend?` · <span id="pend">รออนุมัติ ${pend}</span>`:""}</h3>
       <ul class="songs" id="queue">${st.queue.length?st.queue.map((q,i)=>row(q,i,st.queue.length)).join(""):`<li class="empty">คิวว่าง</li>`}</ul></section>
     <section class="card"><h3>ตั้งค่า</h3><div class="set">
       <label class="chk"><input type="checkbox" id="approval"${st.approval?" checked":""}> อนุมัติเพลงก่อนเข้าคิว</label>
       <label>ขอค้างได้คนละ <input type="number" id="limit" min="1" max="20" value="${st.song_limit}"> เพลง</label></div></section>
     <p><button class="mini" data-new>เปิดคิวใหม่ (รหัสใหม่)</button></p>
   </div>`;
+  motion.flip(before,$("queue"));
+  if(pend>lastPend)motion.pop($("pend")); // a new song waits for approval
+  lastPend=pend;
 };
 
 /* ---------- drag to reorder: pointer events, since HTML drag and drop does not fire on touch ---------- */
@@ -109,13 +117,16 @@ document.addEventListener("pointerdown",e=>{
   drag={li,y0:e.clientY,from:items.indexOf(li),mids:items.map(x=>{const r=x.getBoundingClientRect();return r.top+r.height/2})};
   li.classList.add("drag");h.setPointerCapture(e.pointerId);e.preventDefault();
 });
-document.addEventListener("pointermove",e=>{if(drag)drag.li.style.transform=`translateY(${e.clientY-drag.y0}px)`});
+document.addEventListener("pointermove",e=>{if(drag)drag.li.style.translate=`0 ${e.clientY-drag.y0}px`});
 const drop=e=>{
   if(!drag)return;
   const {li,from,mids}=drag,y=mids[from]+(e.clientY-drag.y0);
   let to=mids.filter((m,i)=>i!==from&&m<y).length;
-  drag=null;li.classList.remove("drag");li.style.transform="";
-  if(to!==from)call("jukebox_move",{p_req:li.dataset.id,p_to:to});else render();
+  drag=null;li.classList.remove("drag");
+  if(to===from){li.style.translate="";return render()}
+  // stay where it was dropped until the new order arrives, then slide into place from there
+  nextSnap=motion.snap($("queue"));
+  call("jukebox_move",{p_req:li.dataset.id,p_to:to});
 };
 document.addEventListener("pointerup",drop);
 document.addEventListener("pointercancel",drop);
@@ -124,11 +135,11 @@ document.addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b||!st)return;
   const d=b.dataset;
   if(b.hasAttribute("data-pause"))call("jukebox_pause",{p_paused:!st.paused});
-  else if(b.hasAttribute("data-skip")&&st.playing)call("jukebox_skip",{p_req:st.playing.id});
+  else if(b.hasAttribute("data-skip")&&st.playing){const id=st.playing.id;motion.out($("now"),"slide").then(()=>call("jukebox_skip",{p_req:id}))}
   else if(d.to)call("jukebox_move",{p_req:d.to,p_to:+d.i});
-  else if(d.del)call("jukebox_remove",{p_req:d.del});
-  else if(d.approve)call("jukebox_approve",{p_req:d.approve,p_ok:true});
-  else if(d.reject)call("jukebox_approve",{p_req:d.reject,p_ok:false});
+  else if(d.del)motion.out(b.closest("li"),"strike").then(()=>call("jukebox_remove",{p_req:d.del}));
+  else if(d.approve)motion.tick(b).then(()=>call("jukebox_approve",{p_req:d.approve,p_ok:true}));
+  else if(d.reject)motion.out(b.closest("li"),"strike").then(()=>call("jukebox_approve",{p_req:d.reject,p_ok:false}));
   else if(b.hasAttribute("data-new")&&confirm("เปิดคิวใหม่? แขกต้องสแกน QR ใหม่ และต้องเปิดจอเล่นเพลงใหม่"))c.rpc("jukebox_open").then(openJukebox);
 });
 document.addEventListener("change",e=>{

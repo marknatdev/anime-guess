@@ -1,0 +1,46 @@
+/* Music queue theme (docs/adr/0009), loaded after style.css on the three queue pages only.
+   IDEA a science-class notebook: graph paper, ink, highlighter pens, washi tape, lab glassware
+   COLOUR cream graph paper #f6f3ea, navy ink #1d2b53, highlighters mint / pink / yellow
+   TYPE Mali (handwriting) for display, Noto Sans Thai for text, JetBrains Mono for codes and numbers
+   MOTION short and springy; prefers-reduced-motion keeps only fades (queue-motion.js does the same) */
+:root{color-scheme:light;--bg:#f6f3ea;--ink:#1d2b53;--paper:#fffdf6;--soft:#ece8dc;--mute:#58627f;--line:#1d2b53;
+  --red:#c2255c;--yel:#fff27a;--grn:#0f7b52;--mint:#8ff0c5;--pink:#ffb3c9;--g1:#dbe5f3;--g2:#b9cbe6;
+  --hand:Mali,"Noto Sans Thai",sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace;--spring:cubic-bezier(.2,1.3,.4,1)}
+body{background-color:var(--bg);
+  background-image:linear-gradient(var(--g2) 1px,transparent 1px),linear-gradient(90deg,var(--g2) 1px,transparent 1px),
+    linear-gradient(var(--g1) 1px,transparent 1px),linear-gradient(90deg,var(--g1) 1px,transparent 1px);
+  background-size:100px 100px,100px 100px,20px 20px,20px 20px;background-attachment:fixed}
+h1{font-family:var(--hand);font-weight:700;gap:2px}
+h1 .mark{background:linear-gradient(transparent 38%,var(--pink) 38% 88%,transparent 88%);color:var(--ink);border:0;transform:none;padding:0 4px}
+.card{position:relative;border:2px solid var(--line);border-radius:4px;box-shadow:3px 4px 0 var(--line)}
+.card::before{content:"";position:absolute;top:-10px;left:50%;width:76px;height:20px;margin-left:-38px;background:#ffb3c9b3;transform:rotate(-3deg);pointer-events:none}
+.card:nth-of-type(2n)::before{background:#8ff0c5b3;transform:rotate(2deg)}
+.card h3{font-family:var(--hand);font-weight:700}
+.btn{font-family:var(--hand);font-weight:700;border-width:2px;border-radius:6px;box-shadow:3px 3px 0 var(--line)}
+.mini,.chip{border-width:2px}
+.code{font-family:var(--mono);color:var(--red)}
+.conn{font-family:var(--mono);font-size:13px}
+.now b{font-family:var(--hand);font-weight:700}
+.songs li{border-width:2px;border-radius:4px}
+.songs .n{font-family:var(--mono)}
+.join input{border-width:2px}
+button:focus-visible,.sel:focus-visible{outline-color:var(--red)}
+
+/* a highlighter swept across a row; queue-motion.js animates background-size on change only */
+.songs li.mine,.now.mine{background:var(--paper) linear-gradient(var(--yel),var(--yel)) no-repeat 0 0/100% 100%;color:var(--ink)}
+.songs li.mine small{color:var(--mute)}
+.now.mine{margin:-6px;padding:6px;border-radius:4px}
+/* the pen tick drawn on a button */
+.tick{width:22px;height:22px;display:block;margin:auto}
+.tick path{fill:none;stroke:currentColor;stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:30;stroke-dashoffset:30;animation:draw .35s ease-out forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+/* struck through before it goes */
+.songs .t{position:relative}
+.struck .t::after{content:"";position:absolute;left:-2px;right:-2px;top:.75em;height:3px;background:var(--red);border-radius:2px;transform-origin:left;animation:strike .2s ease-out both}
+@keyframes strike{from{transform:scaleX(0)}}
+/* pencil lines while a search runs */
+.songs.sk li{height:58px;border:2px dashed var(--g2);background:linear-gradient(90deg,transparent 0 30%,#fffdf6cc 50%,transparent 70%) 0 0/300% 100%,
+  repeating-linear-gradient(transparent 0 14px,#9aa6c4 14px 16px) 84px 14px/60% 32px no-repeat;animation:shimmer 1.2s linear infinite}
+@keyframes shimmer{to{background-position:-150% 0,84px 14px}}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media(prefers-reduced-motion:reduce){.tick path{animation:none;stroke-dashoffset:0}.struck .t::after,.songs.sk li{animation:none}}

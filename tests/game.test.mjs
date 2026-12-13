@@ -59,8 +59,9 @@ const signedIn = async (session, p) => {
   return p;
 };
 
+// reduced motion: the music queue's animations shrink to short fades, so tests stay quick and steady
 const page = async () => {
-  const ctx = await browser.newContext();
+  const ctx = await browser.newContext({reducedMotion: "reduce"});
   const p = await ctx.newPage();
   p.errors = [];
   p.on("pageerror", e => p.errors.push(String(e)));
@@ -675,8 +676,10 @@ test("music queue: guests search and queue, the screen plays in order, the owner
   await find(a, "idol");
   await a.click('[data-add="vid1aaaaaaa"]');
   await screen.waitForFunction(() => window.__yt?.o.videoId === "vid1aaaaaaa" && window.__yt.calls.includes("play"));
-  assert.ok(await screen.locator("#np.on").isVisible(), "the now-playing circle shows when a song starts");
+  assert.ok(await screen.locator(".cut").count(), "a cut covers the change of song");
+  await screen.waitForSelector("#np.on", {timeout: 5000}); // the now-playing circle follows the cut
   await find(a, "idol"); await a.click('[data-add="vid2aaaaaaa"]'); await added(a, "idol 2");
+  await screen.waitForFunction(() => document.getElementById("tk").textContent.includes("Ann ขอเพลง: idol 2")); // the new-request strip
   await find(a, "idol"); await a.click('[data-add="vid3aaaaaaa"]'); await added(a, "idol 3");
   await find(a, "idol"); await a.click('[data-add="vid2aaaaaaa"]'); // a third waiting song is over the limit
   await a.waitForFunction(() => /ครบ 2 เพลง/.test(document.getElementById("note").textContent));
