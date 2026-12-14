@@ -1,5 +1,5 @@
 begin;
-select plan(33);
+select plan(41);
 
 insert into auth.users (id) values
   ('00000000-0000-0000-0000-0000000000e0'), -- owner
@@ -10,7 +10,7 @@ insert into auth.users (id) values
 create function pg_temp.as_user(id text) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', id, 'role', 'authenticated')::text, true);
 $$;
-create temp table t (code text, k text);
+create temp table t (code text, k text, h text);
 grant all on t to authenticated, anon;
 set local role authenticated;
 
@@ -18,7 +18,7 @@ set local role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000e0');
 insert into t (code) select public.jukebox_open();
 select ok((select code from t) ~ '^[A-Z0-9]{5}$', 'a jukebox code has 5 letters');
-update t set k = public.jukebox_state(code)->>'screen_key';
+update t set k = public.jukebox_state(code)->>'screen_key', h = public.jukebox_state(code)->>'host_key';
 select ok(length((select k from t)) = 32, 'the owner gets the screen key');
 
 -- guests
@@ -81,6 +81,13 @@ select ok(public.jukebox_skip((select code from t), (public.jukebox_state((selec
 select is(public.jukebox_state((select code from t))->'playing'->>'title', 'Song B1', 'the moved song plays next');
 select public.jukebox_pause((select code from t), true);
 select ok((public.jukebox_state((select code from t))->>'paused')::boolean, 'pause is kept on the jukebox');
+select public.jukebox_volume((select code from t), 30, true);
+select is((select jsonb_build_object('v', s->'volume', 'm', s->'muted') from (select public.jukebox_screen((select code from t), (select k from t))::jsonb s) x),
+  '{"v": 30, "m": true}', 'the screen gets volume and mute');
+select public.jukebox_volume((select code from t), 150, false);
+select is((public.jukebox_state((select code from t))->>'volume')::int, 100, 'volume stays within 0-100');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000e3');
+select throws_ok($$select public.jukebox_volume((select code from t), 0, true)$$, '42501', 'only the owner can do this', 'a guest cannot change the volume');
 
 -- search gate
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000e3');
@@ -95,6 +102,15 @@ select is(public.search_gate((select code from t), 'Yoasobi Idol')->'results'->0
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000e1');
 select public.search_gate((select code from t), 'q' || n) from generate_series(1, 9) n;
 select throws_ok($$select public.search_gate((select code from t), 'one more')$$, 'P0001', 'search limit', '10 searches an hour per person');
+
+-- a second device of the owner's joins as a host through the QR's key
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000e2');
+select ok(not public.jukebox_claim((select code from t), 'wrong'), 'a wrong host key does nothing');
+select ok(not (public.jukebox_state((select code from t))->>'is_owner')::boolean, 'so it is not a host');
+select ok(public.jukebox_claim((select code from t), (select h from t)), 'the host key adds a host');
+select is(public.jukebox_state((select code from t))->>'screen_key', (select k from t), 'a host gets the screen link');
+select public.jukebox_pause((select code from t), false);
+select ok(not (public.jukebox_state((select code from t))->>'paused')::boolean, 'a host controls the queue');
 
 select * from finish();
 rollback;

@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mali:wght@500;700&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+Thai:wght@400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="style.css?v=1a50062f">
-<link rel="stylesheet" href="queue.css?v=4c4f7709">
+<link rel="stylesheet" href="queue.css?v=a0887370">
 <style>
 html,body{margin:0;height:100%;overflow:hidden}
 body{background:#000}
@@ -118,7 +118,7 @@ body{background:#000}
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="questions.js?v=23008eb4"></script>
 <script src="show.js?v=ba297d0e"></script>
-<script src="media.js?v=dae902f0"></script>
+<script src="media.js?v=dda8fa4b"></script>
 <script src="queue-motion.js?v=56759034"></script>
 <script>
 {
@@ -154,7 +154,7 @@ const syncPlayer=()=>{
       if(booted){cut(p);setTimeout(()=>{if(playingId===id)showNow()},CUT)}else showNow(); // a reload shows no cut
     }
   }
-  if(player)(st.paused||!tapped||playingId===endedId?player.pause:player.play)(); // never replay a song that ended
+  if(player){player.volume(st.volume??100,!!st.muted);(st.paused||!tapped||playingId===endedId?player.pause:player.play)()} // never replay a song that ended
 };
 
 // Between songs, one of three cuts in turn: the graph plots itself, a beaker fills, a page turns.

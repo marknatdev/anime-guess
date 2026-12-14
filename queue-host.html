@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mali:wght@500;700&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+Thai:wght@400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="style.css?v=1a50062f">
-<link rel="stylesheet" href="queue.css?v=4c4f7709">
+<link rel="stylesheet" href="queue.css?v=a0887370">
 <style>
 .stack{display:grid;gap:14px}
 .stack h3{margin:0 0 8px}
@@ -31,6 +31,11 @@
 .links{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;overflow-wrap:anywhere}
 .links .qr svg{max-width:150px}
 .set{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+.vol{display:flex;gap:10px;align-items:center;margin-top:10px}
+.vol input{flex:1;accent-color:var(--ink);min-height:34px}
+.vol output{font-family:var(--mono);min-width:2.5em;text-align:right}
+#hostqr summary{cursor:pointer;font-weight:700}
+#hostqr .qr svg{max-width:220px;display:block;margin:10px auto}
 .set input[type=number]{width:4.5em;font:inherit;padding:6px;border:2.5px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink)}
 </style>
 </head>
@@ -53,7 +58,7 @@
 // and runs the queue. The rules live in Postgres (docs/adr/0007).
 const $=id=>document.getElementById(id);
 const store={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-let c=null,code=null,watch=null,st=null,online=false,note="",nextSnap=null,lastPend=0;
+let c=null,code=null,watch=null,st=null,online=false,note="",nextSnap=null,lastPend=0,sliding=false,volAt=0,hostOpen=false;
 const thumb=v=>`https://i.ytimg.com/vi/${v}/mqdefault.jpg`;
 const qrSvg=(url,s)=>{try{const q=qrcode(0,"M");q.addData(url);q.make();return q.createSvgTag(s,2)}catch(e){return ""}};
 const call=(fn,args)=>c.rpc(fn,{p_code:code,...args}).then(()=>watch?.refresh(),()=>{say("ทำไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่");render()}); // render: undo a half-run animation
@@ -80,7 +85,8 @@ const row=(q,i,n)=>`<li data-id="${q.id}" class="${q.status==="pending"?"pend":"
   <button class="mini" data-del="${q.id}" aria-label="ลบ ${esc(q.title)}">ลบ</button></span></li>`;
 
 const render=()=>{
-  if(!st||drag||document.activeElement?.id==="limit")return; // don't wipe what the owner is typing; change re-renders
+  if(!st||drag||sliding||document.activeElement?.id==="limit")return; // don't wipe what the owner is typing; change re-renders
+  const host=new URL(`queue-host.html?q=${st.code}&own=${st.host_key}`,location.href).href;
   const p=st.playing,guest=new URL("queue.html?q="+st.code,location.href).href,screen=new URL(`queue-screen.html?q=${st.code}&key=${st.screen_key}`,location.href).href;
   const pend=st.queue.filter(q=>q.status==="pending").length,before=nextSnap||motion.snap($("queue"));
   nextSnap=null;
@@ -95,6 +101,8 @@ const render=()=>{
     <section class="card"><h3>กำลังเล่น${st.paused?" (หยุดชั่วคราว)":""}</h3>
       ${p?`<div class="now" id="now"><img alt="" src="${thumb(p.video)}"><div><b id="nowtitle">${esc(p.title)}</b><small class="hint keep"> ขอโดย ${esc(p.name)}</small></div></div>`:`<p class="hint keep">ยังไม่มีเพลง เพลงแรกที่แขกขอจะเล่นทันที</p>`}
       <div class="ctl"><button class="btn${st.paused?"":" alt"}" data-pause>${st.paused?"▶ เล่นต่อ":"⏸ หยุด"}</button><button class="btn alt" data-skip${p?"":" disabled"}>⏭ ข้าม</button></div>
+      <div class="vol"><button class="mini" data-mute aria-pressed="${!!st.muted}" aria-label="ปิดเสียง">${st.muted?"🔇":"🔊"}</button>
+        <input type="range" id="vol" min="0" max="100" step="5" value="${st.volume??100}" aria-label="ระดับเสียง"><output id="volv">${st.muted?"ปิด":st.volume??100}</output></div>
       <p class="msg" id="note" aria-live="polite">${esc(note)}</p>
     </section>
     <section class="card"><h3>คิวถัดไป (${st.queue.length})${pend?` · <span id="pend">รออนุมัติ ${pend}</span>`:""}</h3>
@@ -102,6 +110,9 @@ const render=()=>{
     <section class="card"><h3>ตั้งค่า</h3><div class="set">
       <label class="chk"><input type="checkbox" id="approval"${st.approval?" checked":""}> อนุมัติเพลงก่อนเข้าคิว</label>
       <label>ขอค้างได้คนละ <input type="number" id="limit" min="1" max="20" value="${st.song_limit}"> เพลง</label></div></section>
+    <section class="card"><details id="hostqr"${hostOpen?" open":""}><summary>คุมคิวจากมือถืออีกเครื่อง</summary>
+      <div class="qr">${qrSvg(host,4)}</div>
+      <p class="hint keep">สแกนด้วยมือถือของคุณ มือถือนั้นจะคุมคิวนี้ได้ทุกอย่างเหมือนเครื่องนี้ อย่าให้แขกสแกน</p></details></section>
     <p><button class="mini" data-new>เปิดคิวใหม่ (รหัสใหม่)</button></p>
   </div>`;
   motion.flip(before,$("queue"));
@@ -134,7 +145,8 @@ document.addEventListener("pointercancel",drop);
 document.addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b||!st)return;
   const d=b.dataset;
-  if(b.hasAttribute("data-pause"))call("jukebox_pause",{p_paused:!st.paused});
+  if(b.hasAttribute("data-mute"))call("jukebox_volume",{p_volume:st.volume,p_muted:!st.muted});
+  else if(b.hasAttribute("data-pause"))call("jukebox_pause",{p_paused:!st.paused});
   else if(b.hasAttribute("data-skip")&&st.playing){const id=st.playing.id;motion.out($("now"),"slide").then(()=>call("jukebox_skip",{p_req:id}))}
   else if(d.to)call("jukebox_move",{p_req:d.to,p_to:+d.i});
   else if(d.del)motion.out(b.closest("li"),"strike").then(()=>call("jukebox_remove",{p_req:d.del}));
@@ -142,7 +154,16 @@ document.addEventListener("click",e=>{
   else if(d.reject)motion.out(b.closest("li"),"strike").then(()=>call("jukebox_approve",{p_req:d.reject,p_ok:false}));
   else if(b.hasAttribute("data-new")&&confirm("เปิดคิวใหม่? แขกต้องสแกน QR ใหม่ และต้องเปิดจอเล่นเพลงใหม่"))c.rpc("jukebox_open").then(openJukebox);
 });
+// Volume: sent while sliding (at most every 300 ms) and on release; moving the slider unmutes.
+const setVol=()=>call("jukebox_volume",{p_volume:+$("vol").value,p_muted:false});
+document.addEventListener("input",e=>{
+  if(e.target.id!=="vol"||!st)return;
+  sliding=true;$("volv").textContent=e.target.value;
+  if(Date.now()-volAt>300){volAt=Date.now();setVol()}
+});
+document.addEventListener("toggle",e=>{if(e.target.id==="hostqr")hostOpen=e.target.open},true); // keep it open across re-renders
 document.addEventListener("change",e=>{
+  if(e.target.id==="vol"&&st){sliding=false;e.target.blur();return setVol()}
   if(!st||!["approval","limit"].includes(e.target.id))return;
   const lim=Math.min(20,Math.max(1,Math.round(+$("limit").value)||2));
   e.target.blur();
@@ -152,6 +173,13 @@ document.addEventListener("change",e=>{
 (async()=>{
   if(typeof supabase==="undefined")return $("app").innerHTML=`<p class="hint keep">โหลดระบบเชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช</p>`;
   c=await showClient("sb-host");
+  // Opened from the "control from another phone" QR: join as a host, then drop the key from the address bar.
+  const u=new URLSearchParams(location.search),q=u.get("q"),own=u.get("own");
+  if(q&&own){
+    history.replaceState(null,"",location.pathname);
+    if(await c.rpc("jukebox_claim",{p_code:q,p_key:own}).catch(()=>false))return openJukebox(q.toUpperCase());
+    say("ลิงก์คุมคิวนี้ใช้ไม่ได้แล้ว เปิดคิวของเครื่องนี้แทน");
+  }
   const saved=store.get("jukebox-code",null);
   openJukebox(saved||await c.rpc("jukebox_open"));
 })().catch(()=>{$("app").innerHTML=`<p class="hint keep">เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช</p>`});

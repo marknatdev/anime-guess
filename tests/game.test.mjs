@@ -567,7 +567,8 @@ const fakeMedia = async p => {
   await p.context().route("https://media.test/**", r => r.fulfill(r.request().url().endsWith(".png") ? {contentType: "image/png", body: png} : {contentType: "audio/wav", body: wav}));
   await p.context().route("https://www.youtube.com/iframe_api", r => r.fulfill({contentType: "text/javascript", body: `
     window.YT = {Player: class { constructor(el, o) { window.__yt = {o, calls: [], end: () => o.events.onStateChange({data: 0}), fail: c => o.events.onError({data: c})}; setTimeout(() => o.events.onReady({target: this})); }
-      playVideo() { __yt.calls.push("play"); } pauseVideo() { __yt.calls.push("pause"); } seekTo(t) { __yt.calls.push("seek " + t); } destroy() { __yt.calls.push("destroy"); } }};
+      playVideo() { __yt.calls.push("play"); } pauseVideo() { __yt.calls.push("pause"); } seekTo(t) { __yt.calls.push("seek " + t); } destroy() { __yt.calls.push("destroy"); }
+      setVolume(v) { __yt.volume = v; } mute() { __yt.muted = true; } unMute() { __yt.muted = false; } }};
     onYouTubeIframeAPIReady();`}));
 };
 
@@ -726,5 +727,23 @@ test("music queue: guests search and queue, the screen plays in order, the owner
 
   await owner.click("[data-pause]");
   await screen.waitForFunction(() => window.__jscreen.st.paused && window.__yt.calls.at(-1) === "pause");
-  for (const p of [owner, screen, a, b]) assert.deepEqual(p.errors, []);
+
+  // the owner's volume reaches the screen's player
+  await owner.evaluate(() => { const v = document.getElementById("vol"); v.focus(); v.value = 30; v.dispatchEvent(new Event("change", {bubbles: true})); });
+  await screen.waitForFunction(() => window.__yt.volume === 30 && window.__yt.muted === false);
+  await owner.click("[data-mute]");
+  await screen.waitForFunction(() => window.__yt.muted === true);
+  await owner.waitForFunction(() => document.querySelector("[data-mute]").getAttribute("aria-pressed") === "true");
+
+  // the owner's phone scans the host QR and controls the same queue; the key leaves the address bar
+  const hostLink = await owner.evaluate(() => new URL(`queue-host.html?q=${__owner.st.code}&own=${__owner.st.host_key}`, location.href).href);
+  const phone = await page();
+  await phone.goto(hostLink);
+  await phone.waitForFunction(code => window.__owner.st?.is_owner && window.__owner.st.code === code && location.search === "", await owner.evaluate(() => __owner.st.code));
+  await phone.click("[data-pause]");
+  await screen.waitForFunction(() => !window.__jscreen.st.paused);
+  const stranger = await page();
+  await stranger.goto(hostLink.replace(/own=\w+/, "own=wrong"));
+  await stranger.waitForFunction(code => window.__owner.st && window.__owner.st.code !== code, await owner.evaluate(() => __owner.st.code));
+  for (const p of [owner, screen, a, b, phone, stranger]) assert.deepEqual(p.errors, []);
 });

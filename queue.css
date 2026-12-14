@@ -16,7 +16,7 @@ h1 .mark{background:linear-gradient(transparent 38%,var(--pink) 38% 88%,transpar
 .card::before{content:"";position:absolute;top:-10px;left:50%;width:76px;height:20px;margin-left:-38px;background:#ffb3c9b3;transform:rotate(-3deg);pointer-events:none}
 .card:nth-of-type(2n)::before{background:#8ff0c5b3;transform:rotate(2deg)}
 .card h3{font-family:var(--hand);font-weight:700}
-.btn{font-family:var(--hand);font-weight:700;border-width:2px;border-radius:6px;box-shadow:3px 3px 0 var(--line)}
+.btn{font-family:var(--hand);font-weight:700;line-height:1.25;display:inline-block;border-width:2px;border-radius:6px;box-shadow:3px 3px 0 var(--line)}
 .mini,.chip{border-width:2px}
 .code{font-family:var(--mono);color:var(--red)}
 .conn{font-family:var(--mono);font-size:13px}

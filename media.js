@@ -35,15 +35,17 @@ const loadYT=()=>ytApi||=new Promise(res=>{
 });
 // o: {w, h} for the player's size, onEnd when the video finishes (the music queue's player screen).
 const ytPlayer=(box,id,start,onErr,o={})=>{
-  let p=null,ready=false,want="pause",gone=false;
+  let p=null,ready=false,want="pause",gone=false,vol=null;
   const div=document.createElement("div");box.append(div);
-  const apply=()=>{if(ready&&!gone)want==="play"?p.playVideo():p.pauseVideo()};
+  const apply=()=>{if(!ready||gone)return;want==="play"?p.playVideo():p.pauseVideo();
+    if(vol){p.setVolume(vol[0]);vol[1]?p.mute():p.unMute()}};
   loadYT().then(()=>{if(gone)return;
     p=new YT.Player(div,{width:o.w||480,height:o.h||270,videoId:id, // the player needs at least 200x200 on the page
       playerVars:{start,playsinline:1,rel:0,controls:0,disablekb:1},
       events:{onReady:()=>{ready=true;apply()},onError:e=>onErr(e.data),onAutoplayBlocked:()=>onErr("blocked"),
         onStateChange:e=>{if(e.data===0)o.onEnd?.()}}})});
   return {play:()=>{want="play";apply()},pause:()=>{want="pause";apply()},
+    volume:(v,m)=>{vol=[v,m];apply()}, // 0-100 and mute: all YouTube's player lets a page change
     restart:()=>{if(ready)p.seekTo(start,true);apply()}, // a paused player stays paused after a seek
     state:()=>p?.getPlayerState?.(), // 1 = playing
     stop:()=>{gone=true;try{p?.destroy()}catch(e){}div.remove()}};
