@@ -29,10 +29,10 @@ const audioPlayer=(box,url,start,onErr)=>{
   return {el:a,play,pause:()=>a.pause(),restart:()=>{a.currentTime=start},stop:()=>{a.pause();a.remove()}};
 };
 let ytApi=null;
-const loadYT=()=>ytApi||=new Promise(res=>{
+const loadYT=()=>ytApi||(ytApi=new Promise(res=>{
   window.onYouTubeIframeAPIReady=res;
   const s=document.createElement("script");s.src="https://www.youtube.com/iframe_api";document.head.append(s);
-});
+}));
 // o: {w, h} for the player's size, onEnd when the video finishes (the music queue's player screen).
 const ytPlayer=(box,id,start,onErr,o={})=>{
   let p=null,ready=false,want="pause",gone=false,vol=null;
@@ -43,19 +43,19 @@ const ytPlayer=(box,id,start,onErr,o={})=>{
     p=new YT.Player(div,{width:o.w||480,height:o.h||270,videoId:id, // the player needs at least 200x200 on the page
       playerVars:{start,playsinline:1,rel:0,controls:0,disablekb:1},
       events:{onReady:()=>{ready=true;apply()},onError:e=>onErr(e.data),onAutoplayBlocked:()=>onErr("blocked"),
-        onStateChange:e=>{if(e.data===0)o.onEnd?.()}}})});
+        onStateChange:e=>{if(e.data===0)(o.onEnd==null?void 0:o.onEnd())}}})});
   return {play:()=>{want="play";apply()},pause:()=>{want="pause";apply()},
     volume:(v,m)=>{vol=[v,m];apply()}, // 0-100 and mute: all YouTube's player lets a page change
     restart:()=>{if(ready)p.seekTo(start,true);apply()}, // a paused player stays paused after a seek
-    state:()=>p?.getPlayerState?.(), // 1 = playing
-    stop:()=>{gone=true;try{p?.destroy()}catch(e){}div.remove()}};
+    state:()=>(p==null?void 0:(p.getPlayerState==null?void 0:p.getPlayerState())), // 1 = playing
+    stop:()=>{gone=true;try{(p==null?void 0:p.destroy())}catch(e){}div.remove()}};
 };
 // The player for a question's music, or null. onErr gets YouTube's error code (101/150: embedding is off), "file" or "blocked" (no tap yet).
 // restart only goes back to the start; play/pause decide whether it runs.
 const mediaPlayer=(box,q,onErr)=>{
   if(!q.au)return null;
   const yt=ytOf(q.au);
-  return yt?ytPlayer(box,yt.id,q.at??yt.t,onErr):audioPlayer(box,q.au,q.at||0,onErr);
+  return yt?ytPlayer(box,yt.id,(q.at!=null?q.at:yt.t),onErr):audioPlayer(box,q.au,q.at||0,onErr);
 };
 
 if(typeof module!=="undefined")module.exports={ytOf,mediaPlan};

@@ -39,11 +39,11 @@
     </aside>
   </div>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
+<script src="vendor/supabase.js?v=d1a357e3"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="questions.js?v=41c42b26"></script>
-<script src="show.js?v=ba297d0e"></script>
-<script src="media.js?v=dda8fa4b"></script>
+<script src="show.js?v=e382d055"></script>
+<script src="media.js?v=efc6b7c8"></script>
 <script>
 {
 // The big screen (CONTEXT: Big screen): display only, no login. Its secret key reads the options but never the
@@ -57,14 +57,14 @@ let ac=null;
 const beep=(f,d,type="square",v=.15)=>{try{if(!ac)return;const o=ac.createOscillator(),gn=ac.createGain();o.type=type;o.frequency.value=f;gn.gain.setValueAtTime(v,ac.currentTime);gn.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(gn).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}};
 const sfx={buzz:()=>{beep(880,.35);setTimeout(()=>beep(1175,.45),120)},ok:()=>{beep(660,.15,"sine",.25);setTimeout(()=>beep(990,.3,"sine",.25),140)},no:()=>beep(160,.5,"sawtooth",.2)};
 document.addEventListener("click",()=>{try{ac=ac||new AudioContext();ac.resume();$("snd").hidden=true}catch(e){}
-  if(media&&st&&(st.phase==="open"||st.phase==="reveal"))media.player?.play()}); // music was blocked until this tap
+  if(media&&st&&(st.phase==="open"||st.phase==="reveal"))(media.player==null?void 0:media.player.play())}); // music was blocked until this tap
 
 /* ---------- picture and music: built once per question, outside render(), so state changes never restart them ---------- */
 let media=null;
 const syncMedia=prev=>{
   const plan=mediaPlan(prev,st),q=st.question,box=$("media");
   if(plan.load){
-    media?.player?.stop();media=null;box.innerHTML="";box.className="media";
+    (media==null?void 0:(media.player==null?void 0:media.player.stop()));media=null;box.innerHTML="";box.className="media";
     if(plan.key!==null&&(q.img||q.au)){
       box.innerHTML=(q.img?`<div class="pic"><img alt="ภาพประกอบคำถาม" referrerpolicy="no-referrer" src="${esc(q.img)}"></div>`:"")
         +(q.au?`<div class="tune${ytOf(q.au)?"":" file"}"><div class="cover">🎵 ฟังเพลงแล้วทาย</div></div>`:"");
@@ -78,8 +78,8 @@ const syncMedia=prev=>{
   }
   if(!media)return;
   box.classList.toggle("hold",st.phase==="locked");box.classList.toggle("rev",st.phase==="reveal");
-  if(plan.restart)media.player?.restart();
-  if(plan.run!=="stop")media.player?.[plan.run]();
+  if(plan.restart)(media.player==null?void 0:media.player.restart());
+  if(plan.run!=="stop")(media.player==null?void 0:media.player[plan.run]());
 };
 
 const onState=s=>{

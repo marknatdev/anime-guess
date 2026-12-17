@@ -19,9 +19,9 @@
   <main id="app"><p class="ask">กำลังโหลด…</p></main>
   <p class="msg" id="msg" aria-live="polite"></p>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
+<script src="vendor/supabase.js?v=d1a357e3"></script>
 <script src="questions.js?v=41c42b26"></script>
-<script src="show.js?v=ba297d0e"></script>
+<script src="show.js?v=e382d055"></script>
 <script>
 {
 // Admins only (CONTEXT: Admin). The first admin is added by the owner in the Supabase dashboard.
@@ -42,7 +42,7 @@ const ERR={"23514":"ตัวเลือกผิดต้องมี 3 ตั
 const fail=(what,err)=>say(`${what}ไม่สำเร็จ: ${ERR[err.code]||err.message}`);
 const loadEmails=async()=>{emails=await c.rpc("list_allowed");render()};
 const loadDeck_=async()=>{deck=await c.rpc("admin_deck");render()};
-const title=k=>deck.series.find(x=>x.key===k)?.th||k;
+const title=k=>(deck.series.find(x=>x.key===k)||{}).th||k;
 
 const emailsView=()=>{
   const mine=me.email.toLowerCase();
@@ -55,12 +55,12 @@ const emailsView=()=>{
 const field=([name,label,type])=>{
   const v=edit[name];
   if(type==="series")return `<label class="fld"><span>${label}</span><select name="${name}" class="chip sel" required><option value="">เลือกเรื่อง</option>${deck.series.map(x=>`<option value="${esc(x.key)}"${v===x.key?" selected":""}>${esc(x.th)}</option>`).join("")}</select></label>`;
-  if(type==="long")return `<label class="fld"><span>${label}</span><textarea name="${name}" required>${esc(v??"")}</textarea></label>`;
-  if(type==="choices")return `<div class="d3">${[0,1,2].map(j=>`<label class="fld"><span>${label} ${j+1}</span><input name="d${j}" required value="${esc(v?.[j]??"")}"></label>`).join("")}</div>`;
-  if(type==="level")return `<label class="fld"><span>${label}</span><select name="${name}" class="chip sel">${[1,2,3].map(l=>`<option value="${l}"${(v??2)===l?" selected":""}>${LVNAME[l]}</option>`).join("")}</select></label>`;
+  if(type==="long")return `<label class="fld"><span>${label}</span><textarea name="${name}" required>${esc((v!=null?v:""))}</textarea></label>`;
+  if(type==="choices")return `<div class="d3">${[0,1,2].map(j=>`<label class="fld"><span>${label} ${j+1}</span><input name="d${j}" required value="${esc(v&&v[j]!=null?v[j]:"")}"></label>`).join("")}</div>`;
+  if(type==="level")return `<label class="fld"><span>${label}</span><select name="${name}" class="chip sel">${[1,2,3].map(l=>`<option value="${l}"${((v!=null?v:2))===l?" selected":""}>${LVNAME[l]}</option>`).join("")}</select></label>`;
   if(type==="bool")return `<label class="row"><input type="checkbox" name="${name}"${v?" checked":""}> ${label}</label>`;
   const locked=name==="key"&&edit.id!==undefined;
-  return `<label class="fld"><span>${label}</span><input name="${name}" value="${esc(v??"")}"${name==="emoji"?"":" required"}${name==="key"?` pattern="[a-z0-9_]{2,40}" title="a-z, 0-9 หรือ _ ยาว 2-40 ตัว"`:""}${locked?" readonly":""}></label>`;
+  return `<label class="fld"><span>${label}</span><input name="${name}" value="${esc((v!=null?v:""))}"${name==="emoji"?"":" required"}${name==="key"?` pattern="[a-z0-9_]{2,40}" title="a-z, 0-9 หรือ _ ยาว 2-40 ตัว"`:""}${locked?" readonly":""}></label>`;
 };
 const deckView=()=>{
   if(!deck)return `<p class="ask">กำลังโหลดคำถาม…</p>`;
@@ -76,8 +76,8 @@ const deckView=()=>{
 };
 const render=()=>{
   $("who").innerHTML=whoHtml(me);
-  if(!me?.admin){$("app").innerHTML=`<p class="big-msg">${me?.email?"หน้านี้สำหรับผู้ดูแลเท่านั้น":"เข้าสู่ระบบด้วย Google ด้วยบัญชีผู้ดูแล"}</p>`;return}
-  const focus=document.activeElement?.id; // keep typing in the search box across re-renders
+  if(!(me==null?void 0:me.admin)){$("app").innerHTML=`<p class="big-msg">${(me==null?void 0:me.email)?"หน้านี้สำหรับผู้ดูแลเท่านั้น":"เข้าสู่ระบบด้วย Google ด้วยบัญชีผู้ดูแล"}</p>`;return}
+  const focus=(document.activeElement==null?void 0:document.activeElement.id); // keep typing in the search box across re-renders
   $("app").innerHTML=`<div class="opts"><button class="chip" data-tab="emails" aria-pressed="${tab==="emails"}">บัญชี</button><button class="chip" data-tab="deck" aria-pressed="${tab==="deck"}">คำถามในตัว</button></div>`+(tab==="emails"?emailsView():deckView());
   if(focus==="fq"){const f=$("fq");f.focus();f.setSelectionRange(f.value.length,f.value.length)}
 };
@@ -108,7 +108,7 @@ document.addEventListener("click",async e=>{
     else if(d.kind){kind=d.kind;edit=null;limit=50;say("");render()}
     else if(b.hasAttribute("data-more")){limit+=50;render()}
     else if(b.hasAttribute("data-addrow")){edit={series_key:fser||undefined};say("");render();$("rowform").scrollIntoView({block:"center"})}
-    else if(d.edit){const r=deck[kind].find(x=>String(kind==="series"?x.key:x.id)===d.edit);edit={...r,id:kind==="series"?r.key:r.id};say("");render();$("rowform").scrollIntoView({block:"center"})}
+    else if(d.edit){const r=deck[kind].find(x=>String(kind==="series"?x.key:x.id)===d.edit);edit=Object.assign({},r,{id:kind==="series"?r.key:r.id});say("");render();$("rowform").scrollIntoView({block:"center"})}
     else if(b.hasAttribute("data-cancel")){edit=null;render()}
     else if(b.hasAttribute("data-delrow")){if(confirm(`ลบ${KINDS[kind].label}นี้? ลบแล้วกู้คืนได้จากบันทึกการแก้ไขเท่านั้น`)){await c.rpc("deck_delete",{p_kind:kind,p_id:String(edit.id)});edit=null;say("ลบแล้ว",true);await loadDeck_()}}
     else if(d.role){await c.rpc("allow_email",{p_email:d.role,p_admin:d.admin==="true"});say("เปลี่ยนสิทธิ์แล้ว",true);await loadEmails()}
@@ -119,7 +119,7 @@ document.addEventListener("click",async e=>{
   if(typeof supabase==="undefined")return say("โหลดระบบเชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช");
   c=await showClient("sb-host",false);
   if(c.uid&&!c.anonymous)me=await c.rpc("me");
-  if(me?.admin)await loadEmails();else render();
+  if((me==null?void 0:me.admin))await loadEmails();else render();
 })().catch(()=>say("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช"));
 }
 </script>

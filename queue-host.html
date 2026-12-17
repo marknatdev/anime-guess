@@ -47,25 +47,25 @@
   </header>
   <div id="app"><p class="hint keep">กำลังโหลด…</p></div>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
+<script src="vendor/supabase.js?v=d1a357e3"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="questions.js?v=41c42b26"></script>
-<script src="show.js?v=ba297d0e"></script>
-<script src="queue-motion.js?v=56759034"></script>
+<script src="show.js?v=e382d055"></script>
+<script src="queue-motion.js?v=04bfb0ae"></script>
 <script>
 {
 // The owner's controller (CONTEXT: Owner): opens the jukebox, opens the player screen from a secret link,
 // and runs the queue. The rules live in Postgres (docs/adr/0007).
 const $=id=>document.getElementById(id);
-const store={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const store={get:(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v!=null?v:d}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let c=null,code=null,watch=null,st=null,online=false,note="",nextSnap=null,lastPend=0,sliding=false,volAt=0,hostOpen=false;
 const thumb=v=>`https://i.ytimg.com/vi/${v}/mqdefault.jpg`;
 const qrSvg=(url,s)=>{try{const q=qrcode(0,"M");q.addData(url);q.make();return q.createSvgTag(s,2)}catch(e){return ""}};
-const call=(fn,args)=>c.rpc(fn,{p_code:code,...args}).then(()=>watch?.refresh(),()=>{say("ทำไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่");render()}); // render: undo a half-run animation
+const call=(fn,args)=>c.rpc(fn,Object.assign({},{p_code:code},args)).then(()=>(watch==null?void 0:watch.refresh()),()=>{say("ทำไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่");render()}); // render: undo a half-run animation
 const say=t=>{note=t;const n=$("note");if(n)n.textContent=t};
 
 const openJukebox=newCode=>{
-  watch?.stop();code=newCode;st=null;store.set("jukebox-code",code);
+  (watch==null?void 0:watch.stop());code=newCode;st=null;store.set("jukebox-code",code);
   const mine=code;
   watch=watchRoom(c,code,{topic:"jukebox:",get:()=>c.rpc("jukebox_state",{p_code:code}),
     onState:s=>{if(code!==mine)return;
@@ -85,7 +85,7 @@ const row=(q,i,n)=>`<li data-id="${q.id}" class="${q.status==="pending"?"pend":"
   <button class="mini" data-del="${q.id}" aria-label="ลบ ${esc(q.title)}">ลบ</button></span></li>`;
 
 const render=()=>{
-  if(!st||drag||sliding||document.activeElement?.id==="limit")return; // don't wipe what the owner is typing; change re-renders
+  if(!st||drag||sliding||(document.activeElement==null?void 0:document.activeElement.id)==="limit")return; // don't wipe what the owner is typing; change re-renders
   const host=new URL(`queue-host.html?q=${st.code}&own=${st.host_key}`,location.href).href;
   const p=st.playing,guest=new URL("queue.html?q="+st.code,location.href).href,screen=new URL(`queue-screen.html?q=${st.code}&key=${st.screen_key}`,location.href).href;
   const pend=st.queue.filter(q=>q.status==="pending").length,before=nextSnap||motion.snap($("queue"));
@@ -102,7 +102,7 @@ const render=()=>{
       ${p?`<div class="now" id="now"><img alt="" src="${thumb(p.video)}"><div><b id="nowtitle">${esc(p.title)}</b><small class="hint keep"> ขอโดย ${esc(p.name)}</small></div></div>`:`<p class="hint keep">ยังไม่มีเพลง เพลงแรกที่แขกขอจะเล่นทันที</p>`}
       <div class="ctl"><button class="btn${st.paused?"":" alt"}" data-pause>${st.paused?"▶ เล่นต่อ":"⏸ หยุด"}</button><button class="btn alt" data-skip${p?"":" disabled"}>⏭ ข้าม</button></div>
       <div class="vol"><button class="mini" data-mute aria-pressed="${!!st.muted}" aria-label="ปิดเสียง">${st.muted?"🔇":"🔊"}</button>
-        <input type="range" id="vol" min="0" max="100" step="5" value="${st.volume??100}" aria-label="ระดับเสียง"><output id="volv">${st.muted?"ปิด":st.volume??100}</output></div>
+        <input type="range" id="vol" min="0" max="100" step="5" value="${(st.volume!=null?st.volume:100)}" aria-label="ระดับเสียง"><output id="volv">${st.muted?"ปิด":(st.volume!=null?st.volume:100)}</output></div>
       <p class="msg" id="note" aria-live="polite">${esc(note)}</p>
     </section>
     <section class="card"><h3>คิวถัดไป (${st.queue.length})${pend?` · <span id="pend">รออนุมัติ ${pend}</span>`:""}</h3>

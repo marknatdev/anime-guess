@@ -11,7 +11,7 @@ const showClient=async(storageKey,anon=true)=>{
   let {data:{session}}=await sb.auth.getSession();
   if(!session&&anon){const r=await sb.auth.signInAnonymously();if(r.error)throw r.error;session=r.data.session}
   const rpc=async(fn,args)=>{const {data,error}=await sb.rpc(fn,args);if(error)throw error;return data};
-  return {sb,rpc,uid:session?.user.id,anonymous:!session||session.user.is_anonymous};
+  return {sb,rpc,uid:(session==null?void 0:session.user.id),anonymous:!session||session.user.is_anonymous};
 };
 /* Google login sends Google's ID token straight back to this page (OpenID implicit flow) and signs in to Supabase with it,
    so Google's account chooser names this site instead of the Supabase project. Each page that has a login button
@@ -34,7 +34,7 @@ const googleReply=()=>{
   return saved&&h.has("id_token")&&h.get("state")===saved.state?{token:h.get("id_token"),nonce:saved.nonce}:null; // error = cancelled
 };
 /* Login line for host-side pages; me is the me() result, or null when signed out or anonymous. */
-const whoHtml=me=>me?.email?`<span>${esc(me.email)}${me.allowed?"":" · บัญชีนี้ยังไม่ได้รับสิทธิ์ ติดต่อผู้ดูแล"}</span><button class="mini" data-logout>ออกจากระบบ</button>`
+const whoHtml=me=>(me==null?void 0:me.email)?`<span>${esc(me.email)}${me.allowed?"":" · บัญชีนี้ยังไม่ได้รับสิทธิ์ ติดต่อผู้ดูแล"}</span><button class="mini" data-logout>ออกจากระบบ</button>`
   :`<button class="btn alt" data-login>เข้าสู่ระบบด้วย Google</button>`;
 
 /* Calls onState(room_state) after every change, on (re)subscribe and when the tab wakes: phones sleep and miss pings.
@@ -42,18 +42,18 @@ const whoHtml=me=>me?.email?`<span>${esc(me.email)}${me.allowed?"":" · บั�
 const watchRoom=(c,code,{onState,onStatus,onPresence,onError,me,get,topic="room:"})=>{ // the music queue uses topic "jukebox:"
   let t=null;
   get=get||(()=>c.rpc("room_state",{p_code:code})); // the big screen passes its own reader
-  const refresh=()=>{clearTimeout(t);t=setTimeout(async()=>{try{onState(await get())}catch(e){onError?.(e)}},30)};
+  const refresh=()=>{clearTimeout(t);t=setTimeout(async()=>{try{onState(await get())}catch(e){(onError==null?void 0:onError(e))}},30)};
   const ch=c.sb.channel(topic+code,{config:{presence:{key:c.uid||""}}})
     .on("broadcast",{event:"changed"},refresh)
-    .on("presence",{event:"sync"},()=>onPresence?.(Object.keys(ch.presenceState())))
-    .subscribe(s=>{if(s==="SUBSCRIBED"){refresh();if(me)ch.track(me)}onStatus?.(s)});
+    .on("presence",{event:"sync"},()=>(onPresence==null?void 0:onPresence(Object.keys(ch.presenceState()))))
+    .subscribe(s=>{if(s==="SUBSCRIBED"){refresh();if(me)ch.track(me)}(onStatus==null?void 0:onStatus(s))});
   const wake=()=>{if(!document.hidden)refresh()};
   document.addEventListener("visibilitychange",wake);
   return {refresh,stop:()=>{clearTimeout(t);document.removeEventListener("visibilitychange",wake);c.sb.removeChannel(ch)}};
 };
 
 /* ---------- views shared by the controller (host.html) and the big screen (screen.html) ---------- */
-const nameIn=(st,id)=>st.players.find(p=>p.id===id)?.name||"";
+const nameIn=(st,id)=>(st.players.find(p=>p.id===id)||{}).name||"";
 const teamOutOf=(st,p)=>st.teams>0&&p.team!=null&&st.out_teams.includes(p.team);
 // [team number, name, total, members], best first; a team's score is the sum of its members'
 const teamTotals=st=>Array.from({length:st.teams},(_,i)=>{const m=st.players.filter(p=>p.team===i+1);return [i+1,st.team_names[i],m.reduce((a,p)=>a+p.score,0),m]}).sort((a,b)=>b[2]-a[2]);
@@ -80,7 +80,7 @@ const statusOf=st=>{
   const q=st.question,r=st.result,wrong=r&&!r.ok?`${r.name} ตอบผิด! `:"";
   if(st.phase==="open")return [wrong?wrong+(st.teams?"ทีมอื่นกดกระดิ่งได้":"คนอื่นกดกระดิ่งได้"):"รอกดกระดิ่ง…",""];
   if(st.phase==="locked")return [`${wrong}🔔 ${nameIn(st,st.buzzer)}${wrong?" ตอบต่อ":" กดก่อน!"}${st.queue.length?" · คิวถัดไป: "+st.queue.map(id=>nameIn(st,id)).join(", "):""}`," buzz"];
-  if(st.phase==="reveal")return [(r?.ok?`${r.name} ตอบถูก +${r.gain}!`:"เฉลย: "+q.o.find(o=>o.ok).t)+(q.n?" · "+q.n:""),""];
+  if(st.phase==="reveal")return [((r==null?void 0:r.ok)?`${r.name} ตอบถูก +${r.gain}!`:"เฉลย: "+q.o.find(o=>o.ok).t)+(q.n?" · "+q.n:""),""];
   return ["",""];
 };
 const endHtml=st=>{

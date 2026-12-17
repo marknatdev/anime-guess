@@ -20,7 +20,7 @@ const motion = (() => {
         el.animate(calm() ? [{opacity: 0}, {opacity: 1}] : [{opacity: 0, transform: "translateY(-12px) scale(.97)"}, {opacity: 1, transform: "none"}],
           {duration: calm() ? 200 : 360, easing: spring});
         if (el.classList.contains("mine")) sweep(el);
-        onEnter?.(el);
+        (onEnter==null?void 0:onEnter(el));
         return;
       }
       const dy = top - el.getBoundingClientRect().top;
@@ -48,10 +48,10 @@ const motion = (() => {
     return done(el.animate([{transform: "none", opacity: 1}, {transform: "translateX(-60%) rotate(-4deg)", opacity: 0}], {duration: 280, easing: "ease-in", fill: "forwards"}));
   };
   // a count that went up
-  const pop = el => el?.animate(calm() ? [{opacity: .3}, {opacity: 1}] : [{transform: "scale(.4)"}, {transform: "scale(1.2)"}, {transform: "none"}], {duration: 360, easing: spring});
+  const pop = el => (el==null?void 0:el.animate(calm() ? [{opacity: .3}, {opacity: 1}] : [{transform: "scale(.4)"}, {transform: "scale(1.2)"}, {transform: "none"}], {duration: 360, easing: spring}));
   // search results written in one line at a time, all in by 0.5 s
-  const stagger = root => root?.querySelectorAll("li").forEach((el, i) => el.animate(
+  const stagger = root => (root==null?void 0:root.querySelectorAll("li").forEach((el, i) => el.animate(
     calm() ? [{opacity: 0}, {opacity: 1}] : [{opacity: 0, transform: "translateY(8px)"}, {opacity: 1, transform: "none"}],
-    {duration: 200, delay: Math.min(i * 40, 300), easing: "ease-out", fill: "backwards"}));
+    {duration: 200, delay: Math.min(i * 40, 300), easing: "ease-out", fill: "backwards"})));
   return {calm, wait, snap, flip, sweep, TICK, tick, out, pop, stagger};
 })();

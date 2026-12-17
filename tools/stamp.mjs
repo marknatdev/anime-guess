@@ -6,14 +6,14 @@ import {readFileSync, writeFileSync, readdirSync} from "node:fs";
 import {createHash} from "node:crypto";
 import {join} from "node:path";
 const root = join(import.meta.dirname, ".."), check = process.argv.includes("--check");
-const assets = ["style.css", "questions.js", "show.js", "media.js", "queue.css", "queue-motion.js"];
+const assets = ["style.css", "questions.js", "show.js", "media.js", "queue.css", "queue-motion.js", "vendor/supabase.js"];
 // LF and CRLF checkouts give the same hash
 const hash = f => createHash("sha256").update(readFileSync(join(root, f), "utf8").replace(/\r\n/g, "\n")).digest("hex").slice(0, 8);
 const stamps = Object.fromEntries(assets.map(f => [f, hash(f)]));
 const stale = [];
 for (const page of readdirSync(root).filter(f => f.endsWith(".html"))) {
   const before = readFileSync(join(root, page), "utf8");
-  const after = before.replace(new RegExp(`(src|href)="(${assets.map(f => f.replace(/[.-]/g, "\\$&")).join("|")})(\\?v=[0-9a-f]*)?"`, "g"),
+  const after = before.replace(new RegExp(`(src|href)="(${assets.map(f => f.replace(/[./-]/g, "\\$&")).join("|")})(\\?v=[0-9a-f]*)?"`, "g"),
     (_, attr, f) => `${attr}="${f}?v=${stamps[f]}"`);
   if (after === before) continue;
   stale.push(page);

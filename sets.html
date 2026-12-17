@@ -19,9 +19,9 @@
   <main id="app"><p class="ask">กำลังโหลด…</p></main>
   <p class="msg" id="msg" aria-live="polite"></p>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
+<script src="vendor/supabase.js?v=d1a357e3"></script>
 <script src="questions.js?v=41c42b26"></script>
-<script src="show.js?v=ba297d0e"></script>
+<script src="show.js?v=e382d055"></script>
 <script>
 {
 // A host's own question sets (CONTEXT: Question set). The editor works on a copy and saves the whole set at once.
@@ -30,7 +30,7 @@ let c=null,me=null,sets=[],ed=null,dirty=false;
 const say=(t,ok)=>{$("msg").textContent=t||"";$("msg").className="msg"+(t?(ok?" ok":" no"):"")};
 const blank=()=>({kind:"mc",prompt:"",answer:"",distractors:["","",""],note:"",image:"",audio:"",start:"",plain:false});
 // "1:23" or "83" as seconds; null when blank, NaN when unreadable
-const secs=s=>{s=String(s??"").trim();if(!s)return null;const m=s.match(/^(?:(\d+):)?(\d+)$/);return m?(+m[1]||0)*60+ +m[2]:NaN};
+const secs=s=>{s=String((s!=null?s:"")).trim();if(!s)return null;const m=s.match(/^(?:(\d+):)?(\d+)$/);return m?(+m[1]||0)*60+ +m[2]:NaN};
 const badLink=s=>s.trim()&&!/^https:\/\/[^\s"'<>]+$/.test(s.trim());
 const loadList=async()=>{sets=await c.rpc("list_sets");ed=null;dirty=false;render()};
 
@@ -57,12 +57,12 @@ const qCard=(q,i,last)=>`<section class="card" data-q="${i}"><div class="row"><b
   <label class="fld"><span>คำตอบที่ถูก</span><input data-f="answer" data-i="${i}" maxlength="200" value="${esc(q.answer)}"></label>
   ${q.kind==="mc"?`<div class="d3">${q.distractors.map((d,j)=>`<label class="fld"><span>ตัวเลือกผิด ${j+1}</span><input data-f="d${j}" data-i="${i}" maxlength="200" value="${esc(d)}"></label>`).join("")}</div>`:`<p class="hint" style="margin:0">ผู้เล่นตอบด้วยปาก พิธีกรตัดสินว่าถูกหรือผิด</p>`}
   <div class="media-f"><label class="fld"><span>ลิงก์รูป (ไม่บังคับ)</span><input type="url" data-f="image" data-i="${i}" maxlength="1000" placeholder="https://…" value="${esc(q.image||"")}"></label><label class="chk"><input type="checkbox" data-f="plain" data-i="${i}"${q.plain?" checked":""}>ไม่เบลอรูป</label></div>
-  <div class="media-f"><label class="fld"><span>ลิงก์เพลง YouTube หรือไฟล์เสียง (ไม่บังคับ)</span><input type="url" data-f="audio" data-i="${i}" maxlength="1000" placeholder="https://youtu.be/…" value="${esc(q.audio||"")}"></label><label class="fld"><span>เริ่มที่ (นาที:วินาที)</span><input data-f="start" data-i="${i}" maxlength="8" inputmode="numeric" placeholder="0:00" value="${esc(q.start??"")}"></label></div>
+  <div class="media-f"><label class="fld"><span>ลิงก์เพลง YouTube หรือไฟล์เสียง (ไม่บังคับ)</span><input type="url" data-f="audio" data-i="${i}" maxlength="1000" placeholder="https://youtu.be/…" value="${esc(q.audio||"")}"></label><label class="fld"><span>เริ่มที่ (นาที:วินาที)</span><input data-f="start" data-i="${i}" maxlength="8" inputmode="numeric" placeholder="0:00" value="${esc((q.start!=null?q.start:""))}"></label></div>
   <label class="fld"><span>หมายเหตุตอนเฉลย (ไม่บังคับ)</span><input data-f="note" data-i="${i}" maxlength="500" value="${esc(q.note||"")}"></label></section>`;
 
 const render=()=>{
-  $("who").innerHTML=whoHtml(me);$("adm").hidden=!me?.admin;
-  if(!me?.allowed){$("app").innerHTML=`<p class="big-msg">${me?.email?"บัญชีนี้ยังสร้างชุดคำถามไม่ได้":"เข้าสู่ระบบด้วย Google เพื่อสร้างชุดคำถามของคุณ"}</p>`;return}
+  $("who").innerHTML=whoHtml(me);$("adm").hidden=!(me==null?void 0:me.admin);
+  if(!(me==null?void 0:me.allowed)){$("app").innerHTML=`<p class="big-msg">${(me==null?void 0:me.email)?"บัญชีนี้ยังสร้างชุดคำถามไม่ได้":"เข้าสู่ระบบด้วย Google เพื่อสร้างชุดคำถามของคุณ"}</p>`;return}
   if(!ed){
     $("app").innerHTML=`<div class="acts" style="margin-bottom:14px"><button class="btn" data-new>สร้างชุดใหม่</button></div><ul class="list" id="sets">${sets.length?sets.map(s=>`<li><span class="grow">${esc(s.title)} <small>${s.count} ข้อ</small></span><button class="btn alt" data-open="${s.id}">แก้ไข</button><button class="mini" data-del="${s.id}" aria-label="ลบชุด ${esc(s.title)}">ลบ</button></li>`).join(""):`<li class="empty">ยังไม่มีชุดคำถาม</li>`}</ul>`;
     return;
@@ -82,7 +82,7 @@ document.addEventListener("input",e=>{
 });
 document.addEventListener("click",async e=>{
   const b=e.target.closest("button");if(!b||b.disabled)return;
-  const d=b.dataset,qs=ed?.questions;
+  const d=b.dataset,qs=(ed==null?void 0:ed.questions);
   try{
     if(b.hasAttribute("data-login"))await loginGoogle(c);
     else if(b.hasAttribute("data-logout")){if(dirty&&!confirm("ยังไม่ได้บันทึก ออกจากระบบเลยไหม?"))return;await c.sb.auth.signOut();me=null;ed=null;dirty=false;say("");render()}
@@ -108,7 +108,7 @@ addEventListener("beforeunload",e=>{if(dirty)e.preventDefault()});
   if(typeof supabase==="undefined")return say("โหลดระบบเชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช");
   c=await showClient("sb-host",false);
   if(c.uid&&!c.anonymous)me=await c.rpc("me");
-  if(me?.allowed)await loadList();else render();
+  if((me==null?void 0:me.allowed))await loadList();else render();
 })().catch(()=>say("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช"));
 }
 </script>

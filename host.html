@@ -41,18 +41,18 @@
     </aside>
   </div>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
+<script src="vendor/supabase.js?v=d1a357e3"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="questions.js?v=41c42b26"></script>
-<script src="show.js?v=ba297d0e"></script>
+<script src="show.js?v=e382d055"></script>
 <script>
 {
 // The host's controller (CONTEXT: Host): works on a phone, shows the host the right answer, and opens the big screen
 // (screen.html), which displays and plays the sounds. The room and its rules live in Supabase (docs/adr/0002).
 const $=id=>document.getElementById(id);
-const store={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const store={get:(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v!=null?v:d}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const DEF={src:"builtin",shuffle:false,cat:"all",ser:"all",spoil:true,lv:0,count:10,pts:100,pen:50,teams:0,steal:"open",names:["","","",""]};
-const cfg={...DEF,...store.get("show-cfg",{})};
+const cfg=Object.assign({},DEF,store.get("show-cfg",{}));
 let c=null,me=null,mysets=[],code=null,room=null,st=null,online=[],deck=[],di=-1,cd=0,tick=null,shownKey=null;
 
 /* ---------- room ---------- */
@@ -68,7 +68,7 @@ const onState=s=>{
   render();
 };
 const openRoom=newCode=>{
-  room?.stop();code=newCode;st=null;online=[];shownKey=null;store.set("show-code",code);
+  (room==null?void 0:room.stop());code=newCode;st=null;online=[];shownKey=null;store.set("show-code",code);
   $("code").textContent=code;
   $("url").textContent="ผู้เล่นเข้าที่ "+new URL("play.html?room="+code,location.href).href;
   $("net").textContent="กำลังเปิดห้อง…";
@@ -83,7 +83,7 @@ const openRoom=newCode=>{
 };
 // Run a room RPC, then show the new state right away instead of waiting for the ping.
 const act=async(fn,args={})=>{
-  try{await c.rpc(fn,{p_code:code,...args});onState(await c.rpc("room_state",{p_code:code}))}
+  try{await c.rpc(fn,Object.assign({},{p_code:code},args));onState(await c.rpc("room_state",{p_code:code}))}
   catch(e){$("status").textContent="ส่งคำสั่งไม่สำเร็จ ลองอีกครั้ง";$("status").className="status"}
 };
 const syncSettings=()=>act("room_settings",{p_teams:cfg.teams,p_steal:cfg.steal,p_names:cfg.names}); // blank names fall back to the presets
@@ -96,7 +96,7 @@ const useSet=()=>cfg.src!=="builtin";
 const fromSet=async id=>{
   const s=await c.rpc("get_set",{p_id:id});
   const qs=s.questions.map(q=>({tag:s.title,p:q.prompt,ask:"",n:q.note||"",open:q.kind==="open",
-    img:q.image||undefined,au:q.audio||undefined,at:q.start??undefined,plain:q.plain||undefined, // undefined keys drop out of the JSON
+    img:q.image||undefined,au:q.audio||undefined,at:(q.start!=null?q.start:undefined),plain:q.plain||undefined, // undefined keys drop out of the JSON
     o:q.kind==="open"?[{t:q.answer,ok:true}]:shuf([{t:q.answer,ok:true},...q.distractors.map(t=>({t,ok:false}))])}));
   return cfg.shuffle?shuf(qs):qs;
 };
@@ -124,14 +124,14 @@ const render=()=>{
   $("setup").hidden=!edit;
   if(edit){
     const grp=(key,label,list)=>`<div class="grp"><span>${label}</span>${list.map(([v,l])=>`<button class="chip" data-set="${key}" data-v="${v}" aria-pressed="${String(cfg[key])===String(v)}">${l}</button>`).join("")}</div>`;
-    const src=`<div class="grp"><label for="src">ชุดคำถาม</label><select id="src" class="chip sel"><option value="builtin">คำถามในตัว</option>${mysets.map(x=>`<option value="${x.id}"${cfg.src===x.id?" selected":""}>${esc(x.title)} (${x.count} ข้อ)</option>`).join("")}</select>${me?.email?`<span>${esc(me.email)}${me.allowed?"":" (ยังไม่ได้รับสิทธิ์)"}</span><button class="mini" data-logout>ออกจากระบบ</button>`:`<button class="chip" data-login>เข้าสู่ระบบเพื่อใช้ชุดของคุณ</button>`}</div>`;
+    const src=`<div class="grp"><label for="src">ชุดคำถาม</label><select id="src" class="chip sel"><option value="builtin">คำถามในตัว</option>${mysets.map(x=>`<option value="${x.id}"${cfg.src===x.id?" selected":""}>${esc(x.title)} (${x.count} ข้อ)</option>`).join("")}</select>${(me==null?void 0:me.email)?`<span>${esc(me.email)}${me.allowed?"":" (ยังไม่ได้รับสิทธิ์)"}</span><button class="mini" data-logout>ออกจากระบบ</button>`:`<button class="chip" data-login>เข้าสู่ระบบเพื่อใช้ชุดของคุณ</button>`}</div>`;
     $("setup").innerHTML=src+(useSet()?`<div class="grp"><button class="chip" data-shuffle aria-pressed="${cfg.shuffle}">${cfg.shuffle?"สลับลำดับข้อ":"เรียงตามที่เขียน"}</button></div>`:`<div class="grp"><label for="ser">เรื่อง</label><select id="ser" class="chip sel"><option value="all">ทุกเรื่อง</option>${SER.map(k=>`<option value="${k}"${cfg.ser===k?" selected":""}>${esc(TT[k][0])}</option>`).join("")}</select><button class="chip" data-spoil aria-pressed="${cfg.spoil}">${cfg.spoil?"รวมภาคล่าสุด":"ไม่เอาภาคล่าสุด"}</button></div>`
       +(cfg.ser==="all"?grp("cat","หมวด",CATS):"")+grp("lv","ระดับ",LEVELS)
       +grp("count","จำนวนข้อ",[[5,"5"],[10,"10"],[20,"20"],[30,"30"],[0,"ไม่จำกัด"]]))
       +grp("pts","ตอบถูกได้",[[100,"100"],[200,"200"],[500,"500"]])
       +grp("pen","ตอบผิดเสีย",[[0,"0"],[50,"50"],[100,"100"]])
       +grp("teams","ทีม",[[0,"เล่นเดี่ยว"],[2,"2 ทีม"],[3,"3 ทีม"],[4,"4 ทีม"]])
-      +(cfg.teams?`<div class="grp"><span>ชื่อทีม</span>${Array.from({length:cfg.teams},(_,i)=>`<span class="tdot t${i+1}"></span><input class="chip tname" data-tname="${i}" maxlength="24" aria-label="ชื่อทีม ${i+1}" value="${esc(cfg.names[i]||st?.team_names[i]||"")}">`).join("")}</div>`:"")
+      +(cfg.teams?`<div class="grp"><span>ชื่อทีม</span>${Array.from({length:cfg.teams},(_,i)=>`<span class="tdot t${i+1}"></span><input class="chip tname" data-tname="${i}" maxlength="24" aria-label="ชื่อทีม ${i+1}" value="${esc(cfg.names[i]||(st==null?void 0:st.team_names[i])||"")}">`).join("")}</div>`:"")
       +grp("steal","ตอบผิดแล้ว",[["open","เปิดให้กดใหม่"],["queue","คนในคิวถัดไปตอบ"]]);
   }
   const clear=()=>{$("opts").innerHTML="";$("status").textContent="";$("status").className="status"};
@@ -200,7 +200,7 @@ const roomP=typeof supabase==="undefined"?null:showClient("sb-host").then(async 
   r.code=s&&s.is_host?saved:await cl.rpc("my_room")||await cl.rpc("create_room");
   return r;
 });
-roomP?.catch(()=>{});
+(roomP==null?void 0:roomP.catch(()=>{}));
 const fixSer=()=>{if(cfg.ser!=="all"&&!SER.includes(cfg.ser))cfg.ser="all"};
 loadDeck(()=>{fixSer();render()}).then(async()=>{
   fixSer();

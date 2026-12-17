@@ -114,12 +114,12 @@ body{background:#000}
 <div class="ticker" id="tk" aria-live="polite"></div>
 <button class="tap" id="tap">▶ แตะเพื่อเริ่มเล่นเพลง</button>
 <p class="net" id="net"></p>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
+<script src="vendor/supabase.js?v=d1a357e3"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="questions.js?v=41c42b26"></script>
-<script src="show.js?v=ba297d0e"></script>
-<script src="media.js?v=dda8fa4b"></script>
-<script src="queue-motion.js?v=56759034"></script>
+<script src="show.js?v=e382d055"></script>
+<script src="media.js?v=efc6b7c8"></script>
+<script src="queue-motion.js?v=04bfb0ae"></script>
 <script>
 {
 // The player screen (CONTEXT: Player screen): no login, opened from the owner's secret link. Plays the song
@@ -139,12 +139,12 @@ const ring=(()=>{let t="";for(let i=0;i<60;i++){const a=i*Math.PI/30,r=46,l=i%5?
   return `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48"/>${t}</svg>`})();
 
 // Tell the server; on a dropped call (venue wifi) try again while that song is still the one playing.
-const ended=id=>{endedId=id;c.rpc("jukebox_ended",{p_code:code,p_key:key,p_req:id}).catch(()=>setTimeout(()=>{if(st?.playing?.id===id)ended(id)},3000))};
+const ended=id=>{endedId=id;c.rpc("jukebox_ended",{p_code:code,p_key:key,p_req:id}).catch(()=>setTimeout(()=>{if((st==null?void 0:(st.playing==null?void 0:st.playing.id))===id)ended(id)},3000))};
 // Built once per song, outside render(), so state changes never restart it.
 const syncPlayer=()=>{
   const p=st.playing;
-  if((p?.id||null)!==playingId){
-    player?.stop();player=null;playingId=p?.id||null;
+  if(((p==null?void 0:p.id)||null)!==playingId){
+    (player==null?void 0:player.stop());player=null;playingId=(p==null?void 0:p.id)||null;
     if(p){
       const id=p.id;
       player=ytPlayer($("video"),p.video,0,e=>{
@@ -154,14 +154,14 @@ const syncPlayer=()=>{
       if(booted){cut(p);setTimeout(()=>{if(playingId===id)showNow()},CUT)}else showNow(); // a reload shows no cut
     }
   }
-  if(player){player.volume(st.volume??100,!!st.muted);(st.paused||!tapped||playingId===endedId?player.pause:player.play)()} // never replay a song that ended
+  if(player){player.volume((st.volume!=null?st.volume:100),!!st.muted);(st.paused||!tapped||playingId===endedId?player.pause:player.play)()} // never replay a song that ended
 };
 
 // Between songs, one of three cuts in turn: the graph plots itself, a beaker fills, a page turns.
 // The new song already plays underneath; the cut only covers it.
 let cutN=0;
 const cut=p=>{
-  document.querySelector(".cut")?.remove();
+  const cut=document.querySelector(".cut");if(cut)cut.remove();
   const kind=["graph","beaker","page"][cutN++%3],el=document.createElement("div");
   const txt=`<div class="txt"><div class="lbl"><p class="k">NOW PLAYING</p><p class="t">${esc(p.title)}</p><p class="by">ขอโดย <i>${esc(p.name)}</i></p></div></div>`;
   el.className="cut "+kind;el.setAttribute("aria-hidden","true");
@@ -181,7 +181,7 @@ const np=on=>{
   $("tk").classList.toggle("narrow",on);
 };
 const showNow=(again=true)=>{
-  const p=st?.playing;if(!p)return;
+  const p=(st==null?void 0:st.playing);if(!p)return;
   if(!again&&!$("np").classList.contains("on"))return; // only refresh what is on screen
   const n=st.queue[0];
   $("np").innerHTML=`<div class="bub"><p><span class="k">กำลังเล่น</span><b>${esc(p.title)}</b> · ${esc(p.name)}</p><p><span class="k nx">ถัดไป</span>${n?`${esc(n.title)} · ${esc(n.name)}`:"ยังไม่มี สแกน QR ขอเพลงได้เลย"}</p></div><div class="dish">${ring}<div class="core" style="background-image:url('${thumb(p.video)}')"></div></div>`;
@@ -195,14 +195,14 @@ setInterval(showNow,120000);
 // The screen only sees queued songs, so with approval on a song shows up once the owner approves it.
 let seen=null,running=false;const tq=[];
 const noteNew=s=>{
-  if(seen&&s.playing)for(const q of s.queue)if(!seen.has(q.id)){const last=tq.at(-1);if(last?.more)last.more++;else if(tq.length>=5)tq.push({more:1});else tq.push(q)}
-  seen=new Set([...s.queue.map(q=>q.id),s.playing?.id]);
+  if(seen&&s.playing)for(const q of s.queue)if(!seen.has(q.id)){const last=tq[tq.length-1];if((last==null?void 0:last.more))last.more++;else if(tq.length>=5)tq.push({more:1});else tq.push(q)}
+  seen=new Set([...s.queue.map(q=>q.id),(s.playing==null?void 0:s.playing.id)]);
   runTicker();
 };
 const runTicker=async()=>{
   if(running)return;running=true;
   const bar=$("tk");
-  while(tq.length&&st?.playing){
+  while(tq.length&&(st==null?void 0:st.playing)){
     const q=tq.shift();
     bar.style.setProperty("--tl",`${$("join").getBoundingClientRect().right+12}px`); // runs up to the QR
     bar.innerHTML=`<span>${q.more?`+${q.more} เพลงใหม่เข้าคิว`:`♪ <i>${esc(q.name)}</i> ขอเพลง: ${esc(q.title)}`}</span>`;

@@ -33,16 +33,16 @@
   </header>
   <div id="app"></div>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
+<script src="vendor/supabase.js?v=d1a357e3"></script>
 <script src="questions.js?v=41c42b26"></script>
-<script src="show.js?v=ba297d0e"></script>
-<script src="media.js?v=dda8fa4b"></script>
-<script src="queue-motion.js?v=56759034"></script>
+<script src="show.js?v=e382d055"></script>
+<script src="media.js?v=efc6b7c8"></script>
+<script src="queue-motion.js?v=04bfb0ae"></script>
 <script>
 {
 // Guest phone (CONTEXT: Guest): give a name, search YouTube or paste a link, see the queue, remove your own songs.
 const $=id=>document.getElementById(id);
-const store={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const store={get:(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v!=null?v:d}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let name=store.get("show-name","");
 let code=(new URLSearchParams(location.search).get("q")||"").toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,5);
 let c=null,watch=null,st=null,online=false,msg="",results=null,busy=false,note="",fresh=false,ticked=null,lastPlaying;
@@ -65,7 +65,7 @@ const join=async()=>{
     msg=e.code==="P0002"?"หาคิวเพลงนี้ไม่เจอ ตรวจรหัส หรือสแกน QR บนจออีกครั้ง":"เชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่";
     return joinForm();
   }
-  msg="";watch?.stop();
+  msg="";(watch==null?void 0:watch.stop());
   watch=watchRoom(c,code,{topic:"jukebox:",get:()=>c.rpc("jukebox_state",{p_code:code}),
     onState:s=>{if(!s){msg="คิวเพลงนี้ปิดไปแล้ว";watch.stop();return joinForm()}st=s;render()},
     onStatus:s=>{online=s==="SUBSCRIBED";render()}});
@@ -79,7 +79,7 @@ const render=()=>{
   if(!st)return;
   const p=st.playing,mine=st.queue.filter(q=>q.user===st.me).length;
   // keep what the guest is typing across re-renders
-  const typed=$("q")?.value??"",focused=document.activeElement?.id==="q",before=motion.snap($("queue"));
+  const typed=$("q")?$("q").value:"",focused=(document.activeElement==null?void 0:document.activeElement.id)==="q",before=motion.snap($("queue"));
   $("app").innerHTML=`<div class="stack">
     <p class="conn${online?"":" off"}">${online?"เชื่อมต่อแล้ว":"กำลังเชื่อมต่อ…"} · คิว ${esc(st.code)} · ${esc(st.name||name)}</p>
     <section class="card"><h3>กำลังเล่น${st.paused?" (หยุดชั่วคราว)":""}</h3>${p?`<div class="now${p.user===st.me?" mine":""}"><img alt="" src="${thumb(p.video)}"><div><b>${esc(p.title)}</b><small class="hint keep"> ขอโดย ${esc(p.name)}</small></div></div>`:`<p class="hint keep">ยังไม่มีเพลง ขอเพลงแรกได้เลย</p>`}</section>
@@ -96,7 +96,7 @@ const render=()=>{
   // motion only for what changed: the queue's rows, fresh search results, and your own song starting
   motion.flip(before,$("queue"));
   if(fresh){fresh=false;motion.stagger($("results"))}
-  if(p?.id!==lastPlaying){if(lastPlaying!==undefined&&p?.user===st.me)motion.sweep(document.querySelector(".now"));lastPlaying=p?.id}
+  if((p==null?void 0:p.id)!==lastPlaying){if(lastPlaying!==undefined&&(p==null?void 0:p.user)===st.me)motion.sweep(document.querySelector(".now"));lastPlaying=(p==null?void 0:p.id)}
 };
 
 const say=t=>{note=t;const n=$("note");if(n)n.textContent=t};
@@ -106,7 +106,7 @@ const search=async text=>{
   try{
     const {data,error}=await c.sb.functions.invoke("yt-search",{body:yt?{code,url:text}:{code,q:text}});
     if(error){
-      const s=error.context?.status;
+      const s=(error.context==null?void 0:error.context.status);
       if(yt)return add({video:yt.id,title:"YouTube "+yt.id}); // no title: still add the link
       say(s===429?"ค้นครบ 10 ครั้งในชั่วโมงนี้แล้ว วางลิงก์ YouTube แทนได้":s===502?"ค้นจาก YouTube ไม่ได้ตอนนี้ วางลิงก์ YouTube แทนได้":"ค้นไม่ได้ ลองใหม่อีกครั้ง");
       return;
@@ -117,7 +117,7 @@ const search=async text=>{
   finally{busy=false;render()}
 };
 const add=async(r,btn)=>{
-  const shown=results,typed=$("q")?.value; // the guest may search again while this add is in flight: keep that
+  const shown=results,typed=$("q")&&$("q").value; // the guest may search again while this add is in flight: keep that
   try{
     let res=await c.rpc("jukebox_add",{p_code:code,p_video:r.video,p_title:r.title,p_force:false});
     if(res==="duplicate"){
@@ -127,9 +127,9 @@ const add=async(r,btn)=>{
     if(res==="limit")return say(`คุณมีเพลงรอเล่นครบ ${st.song_limit} เพลงแล้ว รอให้เพลงของคุณเล่นก่อน หรือลบเพลงเดิม`);
     if(btn){ticked=r.video;await motion.tick(btn);ticked=null} // a re-render meanwhile keeps the tick
     if(results===shown)results=null;
-    if($("q")?.value===typed)$("q").value="";
+    if($("q")&&$("q").value===typed)$("q").value="";
     say(res==="pending"?`ส่ง "${r.title}" แล้ว รอเจ้าของคิวอนุมัติ`:`เพิ่ม "${r.title}" เข้าคิวแล้ว`);
-    watch?.refresh();
+    (watch==null?void 0:watch.refresh());
   }catch(e){say("เพิ่มเพลงไม่ได้ ลองใหม่อีกครั้ง")}
 };
 
@@ -142,10 +142,10 @@ document.addEventListener("submit",e=>{
 document.addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b||!st)return;
   if(b.dataset.add){const r=results.find(r=>r.video===b.dataset.add);if(r&&!ticked)add(r,b)}
-  else if(b.dataset.del)motion.out(b.closest("li"),"strike").then(()=>c.rpc("jukebox_remove",{p_code:code,p_req:b.dataset.del})).then(()=>watch?.refresh(),()=>{say("ลบไม่ได้ ลองใหม่");render()});
+  else if(b.dataset.del)motion.out(b.closest("li"),"strike").then(()=>c.rpc("jukebox_remove",{p_code:code,p_req:b.dataset.del})).then(()=>(watch==null?void 0:watch.refresh()),()=>{say("ลบไม่ได้ ลองใหม่");render()});
   else if(b.hasAttribute("data-rename")){
     const n=(prompt("ชื่อใหม่",name)||"").trim().slice(0,24);
-    if(n){name=n;store.set("show-name",n);c.rpc("jukebox_join",{p_code:code,p_name:n}).then(()=>watch?.refresh())}
+    if(n){name=n;store.set("show-name",n);c.rpc("jukebox_join",{p_code:code,p_name:n}).then(()=>(watch==null?void 0:watch.refresh()))}
   }
 });
 

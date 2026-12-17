@@ -5,9 +5,12 @@
     "serve": "node tools/serve.mjs",
     "test": "node tools/stamp.mjs --check && node --test --test-concurrency=1 tests/*.test.mjs",
     "test:db": "supabase test db",
-    "stamp": "node tools/stamp.mjs"
+    "stamp": "node tools/stamp.mjs",
+    "vendor": "node tools/vendor.mjs"
   },
   "devDependencies": {
+    "@supabase/supabase-js": "2.120.0",
+    "esbuild": "0.24.2",
     "playwright": "1.59",
     "supabase": "^3.5.0"
   }
