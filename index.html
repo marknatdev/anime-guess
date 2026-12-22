@@ -65,6 +65,7 @@ footer{margin-top:40px;border-top:3px solid var(--line);padding-top:14px}
       <button class="burger" id="burger" aria-expanded="false" aria-controls="menu" aria-label="เมนู"><span></span><span></span><span></span></button>
       <nav id="menu" hidden aria-label="เมนูหลัก">
         <a href="solo.html">🎯 เล่นคนเดียว</a>
+        <a href="solo.html?universe=marvel">🎬 ทายหนัง Marvel / MCU</a>
         <a href="host.html">🎤 จัดเกม (จอพิธีกร)</a>
         <a href="play.html">🔔 เข้าร่วมเกม</a>
         <a href="sets.html">✏️ สร้างชุดคำถาม</a>
@@ -89,7 +90,7 @@ footer{margin-top:40px;border-top:3px solid var(--line);padding-top:14px}
     <button class="btn" type="submit">เข้าร่วมเกม</button>
   </form>
 
-  <h2 class="sec">เล่นได้ 3 แบบ</h2>
+  <h2 class="sec">เลือกแบบที่อยากเล่น</h2>
   <div class="modes">
     <section class="card">
       <h3>เล่นคนเดียว</h3>
@@ -99,7 +100,17 @@ footer{margin-top:40px;border-top:3px solid var(--line);padding-top:14px}
         <li>5 ถึง 30 ข้อ โหมดเอาตัวรอด หรือเล่นไม่จำกัด</li>
         <li>ตัวช่วย 50:50 และคำใบ้ จับเวลาหรือไม่ก็ได้</li>
       </ul>
-      <a class="btn" href="solo.html">เริ่มเล่น</a>
+      <a class="btn" href="solo.html?universe=anime">เริ่มเล่น</a>
+    </section>
+    <section class="card">
+      <h3>ทายหนัง Marvel / MCU</h3>
+      <p>คลังคำถามแยกต่างหาก ไม่ปนกับอนิเมะ</p>
+      <ul>
+        <li>หนัง MCU และหนัง Marvel นอกจักรวาล เช่น X-เม็น กับไอ้แมงมุม</li>
+        <li>ทายจากเรื่องย่อ ตัวละคร อีโมจิ และคำถามรายเรื่อง</li>
+        <li>เล่นคนเดียว หรือเลือกในโหมดรายการก็ได้</li>
+      </ul>
+      <a class="btn" href="solo.html?universe=marvel">ทายหนัง</a>
     </section>
     <section class="card">
       <h3>โหมดรายการ</h3>
@@ -152,10 +163,10 @@ footer{margin-top:40px;border-top:3px solid var(--line);padding-top:14px}
   <div class="shows" id="shows"><span>กำลังโหลด…</span></div>
 
   <footer>
-    <p class="credit">คำถามเป็นเกร็ดความรู้จากอนิเมะดัง เขียนใหม่เป็นภาษาไทย ชื่อเรื่องและตัวละครเป็นของเจ้าของลิขสิทธิ์แต่ละราย · <a href="privacy.html">นโยบายความเป็นส่วนตัว</a></p>
+    <p class="credit">คำถามเป็นเกร็ดความรู้จากอนิเมะและหนังดัง เขียนใหม่เป็นภาษาไทย ชื่อเรื่องและตัวละครเป็นของเจ้าของลิขสิทธิ์แต่ละราย · <a href="privacy.html">นโยบายความเป็นส่วนตัว</a></p>
   </footer>
 </div>
-<script src="questions.js?v=41c42b26"></script>
+<script src="questions.js?v=22707ad1"></script>
 <script>
 {
 const $=id=>document.getElementById(id);

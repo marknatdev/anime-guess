@@ -1,5 +1,5 @@
 begin;
-select plan(19);
+select plan(22);
 
 insert into auth.users (id, email, email_confirmed_at, is_anonymous) values
   ('00000000-0000-0000-0000-0000000000b1', 'admin@example.com', now(), false),
@@ -33,6 +33,14 @@ select throws_ok($$ select public.deck_save('characters', '{"series_key":"zz_tes
 select throws_ok($$ select public.deck_save('series_questions', '{"series_key":"zz_test","question":"Q2","answer":"A","distractors":["A","C","D"]}') $$,
   '23514', null, 'table checks still refuse bad distractors');
 select throws_ok($$ select public.deck_save('quotes', '{"series_key":"zz_test","body":"  ","speaker":"x"}') $$, '22023', null, 'empty text is refused');
+
+-- a series moves to the other universe only when the editor says so
+select public.deck_save('series', '{"key":"zz_test","th":"ทดสอบ","en":"Test","emoji":"🧪","universe":"marvel"}');
+select ok(public.solo_deck()->'TT'->'zz_test' is null and public.solo_deck('marvel')->'TT'->'zz_test' is not null, 'admin moves a series to Marvel');
+select public.deck_save('series', '{"key":"zz_test","th":"ทดสอบ","en":"Test","emoji":"🧪"}');
+select ok(public.solo_deck('marvel')->'TT'->'zz_test' is not null, 'a save without a universe keeps it');
+select throws_ok($$ select public.deck_save('series', '{"key":"zz_test","th":"x","en":"x","universe":"dc"}') $$, '23514', null, 'unknown universes are refused');
+select public.deck_save('series', '{"key":"zz_test","th":"ทดสอบ","en":"Test","emoji":"🧪","universe":"anime"}');
 
 -- edits are logged with who and the old row
 select public.deck_save('series_questions', jsonb_build_object('id',

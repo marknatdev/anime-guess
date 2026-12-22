@@ -20,7 +20,7 @@
   <p class="msg" id="msg" aria-live="polite"></p>
 </div>
 <script src="vendor/supabase.js?v=d1a357e3"></script>
-<script src="questions.js?v=41c42b26"></script>
+<script src="questions.js?v=22707ad1"></script>
 <script src="show.js?v=e382d055"></script>
 <script>
 {
@@ -31,11 +31,11 @@ let c=null,me=null,emails=[],tab="emails",deck=null,kind="series_questions",fser
 const say=(t,ok)=>{$("msg").textContent=t||"";$("msg").className="msg"+(t?(ok?" ok":" no"):"")};
 const LV=["level","ระดับ","level"],lvOf=r=>" · "+LVNAME[r.level];
 const KINDS={
-  series:{label:"เรื่อง",fields:[["key","รหัส (a-z 0-9 _)"],["th","ชื่อไทย"],["en","ชื่ออังกฤษ"],["emoji","อีโมจิ (ไม่บังคับ)"],["emoji_level","ระดับคำถามอีโมจิ","level"]],show:r=>`${r.th} · ${r.en} ${r.emoji||""}`},
+  series:{label:"เรื่อง",fields:[["key","รหัส (a-z 0-9 _)"],["th","ชื่อไทย"],["en","ชื่ออังกฤษ"],["emoji","อีโมจิ (ไม่บังคับ)"],["emoji_level","ระดับคำถามอีโมจิ","level"],["universe","หมวด","universe"]],show:r=>`${r.th} · ${r.en} ${r.emoji||""}`},
   synopses:{label:"เรื่องย่อ",fields:[["series_key","เรื่อง","series"],["body","เรื่องย่อ","long"],LV],show:r=>r.body+lvOf(r)},
   characters:{label:"ตัวละคร",fields:[["series_key","เรื่อง","series"],["name","ชื่อตัวละคร"],LV],show:r=>r.name+lvOf(r)},
   quotes:{label:"คำพูดเด็ด",fields:[["series_key","เรื่อง","series"],["body","คำพูด","long"],["speaker","คนพูด"],LV],show:r=>`“${r.body}” — ${r.speaker}`+lvOf(r)},
-  trivia:{label:"ความรู้อนิเมะ",fields:[["series_key","เรื่อง","series"],["question","คำถาม","long"],["answer","คำตอบที่ถูก"],["distractors","ตัวเลือกผิด","choices"],["note","หมายเหตุตอนเฉลย"],LV],show:r=>r.question+lvOf(r)},
+  trivia:{label:"ความรู้",fields:[["series_key","เรื่อง","series"],["question","คำถาม","long"],["answer","คำตอบที่ถูก"],["distractors","ตัวเลือกผิด","choices"],["note","หมายเหตุตอนเฉลย"],LV],show:r=>r.question+lvOf(r)},
   series_questions:{label:"คำถามรายเรื่อง",fields:[["series_key","เรื่อง","series"],["question","คำถาม","long"],["answer","คำตอบที่ถูก"],["distractors","ตัวเลือกผิด","choices"],["spoiler","ภาคล่าสุด (สปอยล์)","bool"],LV],show:r=>r.question+lvOf(r)+(r.spoiler?" · ภาคล่าสุด":"")}
 };
 const ERR={"23514":"ตัวเลือกผิดต้องมี 3 ตัว ไม่ซ้ำกัน และไม่ซ้ำกับคำตอบที่ถูก","23503":"ลบเรื่องที่ยังมีเนื้อหาไม่ได้ ลบเนื้อหาของเรื่องนี้ก่อน","22023":"กรอกข้อมูลให้ครบ"};
@@ -58,6 +58,7 @@ const field=([name,label,type])=>{
   if(type==="long")return `<label class="fld"><span>${label}</span><textarea name="${name}" required>${esc((v!=null?v:""))}</textarea></label>`;
   if(type==="choices")return `<div class="d3">${[0,1,2].map(j=>`<label class="fld"><span>${label} ${j+1}</span><input name="d${j}" required value="${esc(v&&v[j]!=null?v[j]:"")}"></label>`).join("")}</div>`;
   if(type==="level")return `<label class="fld"><span>${label}</span><select name="${name}" class="chip sel">${[1,2,3].map(l=>`<option value="${l}"${((v!=null?v:2))===l?" selected":""}>${LVNAME[l]}</option>`).join("")}</select></label>`;
+  if(type==="universe")return `<label class="fld"><span>${label}</span><select name="${name}" class="chip sel">${UNIS.map(([u,l])=>`<option value="${u}"${(v||"anime")===u?" selected":""}>${l}</option>`).join("")}</select></label>`;
   if(type==="bool")return `<label class="row"><input type="checkbox" name="${name}"${v?" checked":""}> ${label}</label>`;
   const locked=name==="key"&&edit.id!==undefined;
   return `<label class="fld"><span>${label}</span><input name="${name}" value="${esc((v!=null?v:""))}"${name==="emoji"?"":" required"}${name==="key"?` pattern="[a-z0-9_]{2,40}" title="a-z, 0-9 หรือ _ ยาว 2-40 ตัว"`:""}${locked?" readonly":""}></label>`;

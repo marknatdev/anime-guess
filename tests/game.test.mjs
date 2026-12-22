@@ -140,13 +140,90 @@ test("difficulty: every built-in question has a level, and 'every level' runs fr
   assert.equal(data.build("all", "all", true, 1).length + data.build("all", "all", true, 2).length + data.build("all", "all", true, 3).length, all.length);
 });
 
+test("Marvel universe: its own deck, no anime in it and no film among the anime", async () => {
+  const get = async body => (await fetch(data.DB.url + "/rest/v1/rpc/solo_deck", {method: "POST", headers: {apikey: data.DB.key, "content-type": "application/json"}, body})).json();
+  const anime = await get("{}"), films = await get('{"p_universe":"marvel"}');
+  assert.deepEqual(Object.keys(films.TT).filter(k => anime.TT[k]), []);
+  data.setData(films);
+  const names = new Set(Object.values(films.TT).map(t => t[0]));
+  const deck = data.build("all", "all", true);
+  assert.ok(deck.length > 300);
+  for (const q of deck) {
+    assert.equal(q.o.filter(o => o.ok).length, 1, q.p);
+    for (const o of q.o) if (o.e) assert.ok(names.has(o.t), o.t + " is a film");
+  }
+  for (const lv of [1, 2, 3]) assert.ok(data.build("all", "all", true, lv).length >= 50, "level " + lv);
+  for (const k of Object.keys(films.TT)) assert.ok(films.A[k].length >= 5, k);
+  data.setData(anime); // the tests below use the anime deck
+});
+
+test("solo: switching universe swaps the whole deck, even when the other one answers late", async () => {
+  const p = await page();
+  let release; const held = new Promise(r => { release = r; });
+  await p.route("**/rest/v1/rpc/solo_deck", async r => { if (r.request().postData() === "{}") await held; await r.continue(); });
+  await p.goto(BASE + "/solo.html");
+  await p.goto(BASE + "/solo.html?universe=marvel");
+  await p.waitForSelector('#ser option[value="ironman"]', {state: "attached"});
+  await p.click('[data-set="uni"][data-v="anime"]'); // held back
+  assert.equal(await p.locator("[data-start]").count(), 0, "no start while the deck loads");
+  await p.evaluate(() => loadDeck(null, "marvel").then(() => { window.back = true; })); // back to Marvel before anime answers
+  const late = p.waitForResponse(r => r.url().includes("solo_deck") && r.request().postData() === "{}");
+  release(); await (await late).finished();
+  await p.waitForTimeout(200);
+  assert.ok(await p.evaluate(() => !!TT.ironman && !TT.naruto), "the late anime deck is dropped");
+  await p.goto(BASE + "/solo.html?universe=marvel");
+  await p.waitForSelector("[data-start]");
+  assert.match(await p.locator("h1").innerText(), /หนัง Marvel/);
+  assert.equal(await p.locator('[data-set="cat"][data-v="q"]').count(), 0, "no quote category without quotes");
+  await p.click('[data-set="cat"][data-v="s"]');
+  await p.click("[data-start]");
+  const films = await p.evaluate(() => Object.values(TT).map(t => t[0]));
+  for (const t of await p.locator(".ans .t").allInnerTexts()) assert.ok(films.includes(t), t);
+  await p.click("[data-menu]");
+  await p.click('[data-set="uni"][data-v="anime"]');
+  await p.waitForSelector('#ser option[value="naruto"]', {state: "attached"});
+  assert.equal(await p.locator('#ser option[value="ironman"]').count(), 0);
+  assert.deepEqual(p.errors, []);
+});
+
+test("host: a Marvel show asks only about films, also after the host page reloads", async () => {
+  const {host, a} = await startShow();
+  await host.click('[data-set="uni"][data-v="marvel"]');
+  await host.waitForSelector('#ser option[value="ironman"]', {state: "attached"});
+  await host.click('[data-set="cat"][data-v="s"]');
+  await host.click("[data-start]");
+  const isFilm = async () => {
+    const o = await host.evaluate(() => ({u: window.__host.st.question.u, all: window.__host.st.question.o.every(x => Object.values(TT).some(t => t[0] === x.t)), film: !!TT.ironman}));
+    assert.deepEqual(o, {u: "marvel", all: true, film: true});
+  };
+  await host.waitForFunction(() => window.__host.st.phase === "open", null, {timeout: 10000});
+  await isFilm();
+  // another device of the same account has its own saved settings: the room's universe wins
+  await host.evaluate(() => { const c = JSON.parse(localStorage.getItem("show-cfg")); c.uni = "anime"; localStorage.setItem("show-cfg", JSON.stringify(c)); });
+  await host.reload();
+  await host.waitForFunction(() => window.__host.st && window.__host.st.phase === "open", null, {timeout: 20000});
+  await host.click("#ctl [data-next]");
+  await host.waitForFunction(() => window.__host.st.q_no === 2, null, {timeout: 10000});
+  await isFilm();
+  // the next round in the same room may use the other universe
+  await host.click("[data-reveal]");
+  await host.click("[data-end]");
+  await host.waitForSelector("#ctl [data-start]");
+  await host.click('[data-set="uni"][data-v="anime"]');
+  await host.waitForSelector('#ser option[value="naruto"]', {state: "attached"});
+  await host.click("#ctl [data-start]");
+  await host.waitForFunction(() => window.__host.st.phase === "open", null, {timeout: 10000});
+  assert.deepEqual(await host.evaluate(() => [window.__host.st.question.u, !!TT.naruto]), ["anime", true]);
+  assert.deepEqual(host.errors, []); assert.deepEqual(a.errors, []);
+});
+
 test("landing page: counts from the deck, links to every mode, joins a room by code", async () => {
   const p = await page();
   await p.goto(BASE + "/");
   await p.waitForSelector("#counts span");
   assert.match(await p.locator("#counts").innerText(), /\d+ เรื่อง\s*[\d,]+ คำถาม/);
   assert.match(await p.locator("#lv3").innerText(), /ข้อ/);
-  for (const href of ["solo.html", "host.html", "sets.html", "privacy.html"])
+  for (const href of ["solo.html", "solo.html?universe=marvel", "host.html", "sets.html", "privacy.html"])
     assert.ok(await p.locator(`a[href="${href}"]`).count(), href);
   // the hamburger menu opens, closes on Escape and on a click outside
   assert.ok(!(await p.locator("#menu").isVisible()));
