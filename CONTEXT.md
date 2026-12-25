@@ -36,3 +36,14 @@ A separate party app on the same site: guests scan a QR code and add YouTube son
 - **Song limit** [โควตาเพลง] — how many requests one guest may have waiting (pending or queued, not playing). Default 2; the owner can change it.
 - **Approval mode** [โหมดอนุมัติ] — off by default. When on, new requests wait as *pending* until the owner approves (they then take their place by request time) or rejects them.
 - **Search** [ค้นเพลง] — YouTube search through our Edge Function: only people in a jukebox, 10 searches per person per hour, results kept 24 hours. Pasting a link costs no search.
+
+## Werewolf notes
+
+A separate helper on the same site for whoever runs a werewolf game played with real cards. One device, no room, no database. It records and prompts; it never works out who dies or who wins.
+
+- **Moderator** [ผู้ดำเนินเกม] — the person running the werewolf game, on `werewolf.html`. Not the show's *host* [พิธีกร].
+- **Player** [ผู้เล่น] — a name in the moderator's list. Alive or dead, which only the moderator changes. Not a *contestant*: a player uses no device.
+- **Role** [บทบาท] — what a player's card says: werewolf, villager, seer, bodyguard, witch, hunter, cupid or jester. Unknown until the moderator notes who holds it, usually on the first night.
+- **Wake order** [ลำดับปลุก] — the order the roles in play are called each night: cupid (first night only), bodyguard, werewolves, witch, seer. A role whose holders are all dead is still called, so the table learns nothing from the silence.
+- **Script** [บทพูด] — the words the moderator reads aloud at each step.
+- **Night note** [บันทึกกลางคืน] — whom a role picked on a given night. A record only: it changes nobody's alive/dead status.

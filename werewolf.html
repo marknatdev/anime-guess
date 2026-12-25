@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ตัวช่วยผู้ดำเนินเกม Werewolf</title>
+<meta name="description" content="ตัวช่วยจดสำหรับผู้ดำเนินเกม Werewolf: ลำดับปลุกตอนกลางคืน บทพูดภาษาไทย และสถานะเป็นหรือตายของผู้เล่น ใช้มือถือเครื่องเดียว">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;600&family=Noto+Sans+Thai:wght@400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="style.css?v=4b6b3b80">
+<style>
+h1{font-size:26px}
+.stack{display:grid;grid-gap:18px;gap:18px}
+.stack h2{font:600 24px/1.25 Mitr,sans-serif;margin:0 0 8px;outline:none}
+.stack h3{margin:14px 0 8px;font:600 17px/1.3 Mitr,sans-serif}
+.stack .card>h3:first-child{margin-top:0;font-size:20px}
+.say{margin:0;padding:12px 14px;border-left:6px solid var(--red);background:var(--soft);font-size:20px;line-height:1.5}
+.say p{margin:0}.say p+p{margin-top:8px}
+.order{display:flex;flex-wrap:wrap;gap:4px 6px;list-style:none;margin:0 0 12px;padding:0;font-size:14px;color:var(--mute)}
+.order li{border:2px solid transparent;padding:2px 8px;border-radius:999px}
+.order li[aria-current]{border-color:#141414;background:var(--yel);color:#141414;font-weight:700}
+header .chip{display:flex;align-items:center}
+.grp{gap:8px}
+.chip{min-height:44px;overflow-wrap:anywhere}
+.dead{text-decoration:line-through}
+.next{position:-webkit-sticky;position:sticky;bottom:0;z-index:2;background:var(--bg);padding:10px 16px;margin:0 -16px}
+.next .btn:last-child{flex:1}
+.board .mini{min-height:44px;font:inherit;font-weight:700;color:var(--ink);background-color:var(--paper)}
+.board select.mini{max-width:8.5em;font-size:16px}
+.board .vital{min-width:5.2em}
+.board .vital[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.notes{margin:0;padding:0;list-style:none}
+.notes li{overflow-wrap:anywhere}
+#names{min-height:190px;font-size:18px}
+#wolves{width:5em}
+@supports not (inset:0){.order li,.next .btn{margin-right:8px;margin-bottom:6px}}
+</style>
+</head>
+<body>
+<div class="wrap phone">
+  <header>
+    <h1><span class="mark">หมาป่า</span>ผู้ดำเนินเกม</h1>
+    <a class="chip" href="index.html">หน้าแรก</a>
+  </header>
+  <main id="app"></main>
+</div>
+<script src="questions.js?v=22707ad1"></script>
+<script>
+{
+// Werewolf notes (CONTEXT: Werewolf notes): one device, saved in this browser. It only records; it never decides who dies or wins.
+const $=id=>document.getElementById(id);
+const store={get:(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v!=null?v:d}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+const ROLE={wolf:"หมาป่า",villager:"ชาวบ้าน",seer:"หมอดู",guard:"บอดี้การ์ด",witch:"แม่มด",hunter:"นายพราน",cupid:"คิวปิด",jester:"ตัวตลก"};
+const SPECIAL=["seer","guard","witch","hunter","cupid","jester"]; // one card each; wolves have a count, villagers fill the rest
+// Wake order. say: read aloud. tip: for the moderator only. picks: [note key, label, how many players]
+const WAKE=[
+  {role:"cupid",first:true,say:["คิวปิดลืมตา","ชี้คนสองคนที่จะให้รักกัน","คิวปิดหลับตา","คนที่ถูกแตะตัวคือคู่รัก ลืมตามองหน้ากัน","คู่รักหลับตา"],tip:"แตะตัวคู่รักทั้งสองคนก่อนพูดประโยคที่สี่",picks:[["love","คู่รัก",2]]},
+  {role:"guard",say:["บอดี้การ์ดลืมตา","คืนนี้จะปกป้องใคร ชี้หนึ่งคน","บอดี้การ์ดหลับตา"],picks:[["guard","บอดี้การ์ดปกป้อง",1]]},
+  {role:"wolf",say:["หมาป่าลืมตา มองหาพวกเดียวกัน","ตกลงกันเงียบ ๆ ว่าคืนนี้จะกัดใคร ชี้หนึ่งคน","หมาป่าหลับตา"],picks:[["wolf","หมาป่ากัด",1]]},
+  {role:"witch",say:["แม่มดลืมตา","คนนี้ถูกหมาป่ากัด จะใช้ยาช่วยไหม","จะใช้ยาพิษกับใครไหม","แม่มดหลับตา"],tip:"ชี้คนที่หมาป่ากัดให้แม่มดเห็น ยาแต่ละขวดใช้ได้ครั้งเดียวทั้งเกม ดูคืนก่อนได้ในบันทึก",picks:[["heal","แม่มดช่วย",1],["poison","แม่มดวางยา",1]]},
+  {role:"seer",say:["หมอดูลืมตา","อยากรู้ตัวตนของใคร ชี้หนึ่งคน","หมอดูหลับตา"],tip:"ตอบหมอดูด้วยสัญญาณมือว่าคนนั้นเป็นหมาป่าหรือไม่",picks:[["seer","หมอดูดู",1]]}
+];
+const DAY={hunter:"นายพรานตายแล้วเลือกยิงได้หนึ่งคน",cupid:"คู่รักคนหนึ่งตาย อีกคนตายตาม",jester:"ตัวตลกชนะเมื่อถูกโหวตออก"};
+
+// names/wolves/on: the setup form. players: null until the game starts. step: 0 = everyone sleeps, then the wake steps, then the day. notes[night-1][key] = player indexes
+let s=Object.assign({names:"",wolves:2,on:["seer","guard"],players:null,night:1,step:0,notes:[]},store.get("werewolf",{}));
+let err="";
+
+const inPlay=r=>r==="wolf"||r==="villager"||s.on.indexOf(r)>=0;
+const wake=night=>WAKE.filter(w=>inPlay(w.role)&&(!w.first||night===1));
+const note=(night,key)=>(s.notes[night-1]||{})[key]||[];
+const names=()=>s.names.split("\n").map(n=>n.trim().slice(0,24)).filter(Boolean);
+
+const chips=(attr,isOn,label)=>`<div class="grp" role="group" aria-label="${label}">${s.players.map((p,i)=>`<button class="chip${p.dead?" dead":""}" id="${attr}-${i}" data-${attr}="${i}" aria-pressed="${isOn(p,i)}">${p.dead?"☠ ":""}${esc(p.name)}${p.role?` <small>(${ROLE[p.role]})</small>`:""}</button>`).join("")}</div>`;
+
+const counts=()=>{const n=names().length,v=n-s.wolves-s.on.length;return `ผู้เล่น ${n} คน · ชาวบ้าน ${v>0?v:0} คน`};
+const setup=()=>`<form class="stack" id="setup">
+  <section class="card"><h3>ผู้เล่น</h3>
+    <label class="fld"><span>ชื่อผู้เล่น บรรทัดละหนึ่งคน เรียงตามที่นั่ง</span><textarea id="names" autocomplete="off">${esc(s.names)}</textarea></label></section>
+  <section class="card"><h3>บทบาทในเกมนี้</h3>
+    <label class="fld"><span>จำนวนหมาป่า</span><input id="wolves" type="number" inputmode="numeric" min="1" max="20" required value="${esc(s.wolves)}"></label>
+    <h3>บทพิเศษ (อย่างละหนึ่งใบ)</h3>
+    <div class="grp">${SPECIAL.map(r=>`<button type="button" class="chip" id="on-${r}" data-on="${r}" aria-pressed="${inPlay(r)}">${ROLE[r]}</button>`).join("")}</div>
+    <p class="hint keep" id="counts">${counts()}</p></section>
+  <p class="msg no" id="err" role="alert">${esc(err)}</p>
+  <button class="btn" type="submit">เริ่มคืนแรก</button>
+</form>`;
+
+const nightCard=w=>{
+  if(!w)return `<div class="say"><p>กลางคืนมาถึงแล้ว</p><p>ทุกคนหลับตา ก้มหน้า</p></div>`;
+  const who=s.players.filter(p=>p.role===w.role);
+  return `<div class="say">${w.say.map(t=>`<p>${t}</p>`).join("")}</div>
+    ${w.tip?`<p class="hint keep">${w.tip}</p>`:""}
+    ${w.role==="witch"?`<p id="bitten">หมาป่ากัด: <b>${note(s.night,"wolf").map(i=>esc(s.players[i].name)).join(", ")||"ยังไม่ได้จด"}</b></p>`:""}
+    ${who.length&&who.every(p=>p.dead)?`<p class="msg no" id="gone">☠ บทนี้ตายหมดแล้ว อ่านบทพูดตามปกติแล้วกดถัดไป</p>`:""}
+    ${s.night===1?`<h3>ใครเป็น${ROLE[w.role]} (${who.length}/${w.role==="wolf"?s.wolves:1})</h3>${chips("holder",p=>p.role===w.role,"ใครเป็น"+ROLE[w.role])}`
+      :`<p>${ROLE[w.role]}: ${who.map(p=>`<b${p.dead?' class="dead"':""}>${esc(p.name)}</b>`).join(", ")||"ยังไม่ได้ระบุ"}</p>`}
+    ${w.picks.map(k=>`<h3>${k[1]}${k[2]>1?` (${k[2]} คน)`:""}</h3>${chips("pick-"+k[0],(p,i)=>note(s.night,k[0]).indexOf(i)>=0,k[1])}`).join("")}`;
+};
+const dayCard=()=>`<div class="say"><p>เช้าแล้ว ทุกคนลืมตา</p><p>เมื่อคืนนี้… (ประกาศคนที่ตาย หรือไม่มีใครตาย)</p><p>เชิญทุกคนคุยกัน แล้วโหวตว่าจะเอาใครออก</p></div>
+    <p class="hint keep">แตะ "ยังอยู่" ในรายชื่อเพื่อเปลี่ยนเป็นตาย</p>
+    ${Object.keys(DAY).filter(inPlay).map(r=>`<p class="hint keep">${DAY[r]}</p>`).join("")}`;
+
+const history=()=>{
+  const out=[];
+  for(let n=s.night;n>0;n--){
+    const rows=[];
+    WAKE.forEach(w=>w.picks.forEach(k=>{const v=note(n,k[0]);if(v.length)rows.push(`<li>${k[1]}: <b>${v.map(i=>esc(s.players[i].name)).join(", ")}</b></li>`)}));
+    if(rows.length)out.push(`<h3>คืนที่ ${n}</h3><ul class="notes">${rows.join("")}</ul>`);
+  }
+  return out.join("")||`<p class="empty">ยังไม่มีบันทึก</p>`;
+};
+
+const game=()=>{
+  const steps=wake(s.night),day=s.step>steps.length,w=steps[s.step-1];
+  const alive=s.players.filter(p=>!p.dead).length;
+  return `<div class="stack">
+  <section class="card">
+    <h2 id="title" tabindex="-1">${day?`☀️ กลางวันที่ ${s.night}`:`🌙 คืนที่ ${s.night} · ${w?ROLE[w.role]:"หลับตา"}`}</h2>
+    <ol class="order" aria-label="ลำดับปลุก">${["หลับตา"].concat(steps.map(x=>ROLE[x.role]),"เช้า").map((t,i)=>`<li${i===s.step?' aria-current="step"':""}>${t}</li>`).join("")}</ol>
+    ${day?dayCard():nightCard(w)}
+  </section>
+  <div class="ctl next"><button class="btn alt" id="back" data-back${s.night===1&&!s.step?" disabled":""}>ย้อน</button><button class="btn" id="fwd" data-next>${day?`เข้าคืนที่ ${s.night+1}`:"ถัดไป"}</button></div>
+  <section class="card"><h3>ผู้เล่น (ยังอยู่ ${alive}/${s.players.length})</h3>
+    <ul class="board" id="players">${s.players.map((p,i)=>`<li><span class="nm${p.dead?" dead":""}">${esc(p.name)}</span>
+      <select class="mini" id="role-${i}" data-role="${i}" aria-label="บทของ ${esc(p.name)}"><option value="">ไม่ทราบบท</option>${Object.keys(ROLE).filter(inPlay).map(r=>`<option value="${r}"${p.role===r?" selected":""}>${ROLE[r]}</option>`).join("")}</select>
+      <button class="mini vital" id="life-${i}" data-life="${i}" aria-pressed="${p.dead}" aria-label="${esc(p.name)} ตาย">${p.dead?"☠ ตาย":"ยังอยู่"}</button></li>`).join("")}</ul></section>
+  <section class="card"><h3>บันทึกกลางคืน</h3><div id="notes">${history()}</div></section>
+  <p><button class="mini" data-new style="min-height:44px">จบเกม / เริ่มเกมใหม่</button></p>
+</div>`;
+};
+
+const render=()=>{
+  store.set("werewolf",s);
+  const at=document.activeElement&&document.activeElement.id;
+  $("app").innerHTML=s.players?game():setup();
+  if(at&&$(at))$(at).focus(); // redrawing the page must not lose the keyboard's place
+};
+const turn=()=>{render();window.scrollTo(0,0);if($("title"))$("title").focus()};
+
+$("app").addEventListener("input",e=>{
+  if(e.target.id==="names")s.names=e.target.value;
+  else if(e.target.id==="wolves")s.wolves=Math.max(1,parseInt(e.target.value,10)||1);
+  else return;
+  store.set("werewolf",s);$("counts").textContent=counts();
+});
+$("app").addEventListener("change",e=>{
+  if(e.target.dataset.role)s.players[+e.target.dataset.role].role=e.target.value,render();
+});
+$("app").addEventListener("submit",e=>{
+  e.preventDefault();
+  const list=names(),dup=list.filter((n,i)=>list.indexOf(n)!==i)[0];
+  err=dup?`ชื่อ "${dup}" ซ้ำกัน ตั้งให้ต่างกันก่อน`:list.length<s.wolves+s.on.length||list.length<3?`ผู้เล่น ${list.length} คน น้อยกว่าจำนวนบท หรือไม่ถึง 3 คน`:"";
+  if(err)return render();
+  s.players=list.map(n=>({name:n,role:"",dead:false}));s.night=1;s.step=0;s.notes=[];
+  turn();
+});
+$("app").addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  const d=b.dataset,pick=Object.keys(d).filter(k=>k.indexOf("pick")===0)[0];
+  if(d.on){s.on=inPlay(d.on)?s.on.filter(r=>r!==d.on):s.on.concat(d.on);render()}
+  else if(d.life){const p=s.players[+d.life];p.dead=!p.dead;render()}
+  else if(d.holder){const p=s.players[+d.holder],r=wake(s.night)[s.step-1].role;p.role=p.role===r?"":r;render()}
+  else if(pick){
+    const i=+d[pick],k=wake(s.night)[s.step-1].picks.filter(x=>"pick-"+x[0]===b.id.replace(/-\d+$/,""))[0],now=note(s.night,k[0]);
+    const n=s.notes[s.night-1]||(s.notes[s.night-1]={});
+    n[k[0]]=now.indexOf(i)>=0?now.filter(x=>x!==i):now.concat(i).slice(-k[2]); // one tap too many replaces the oldest pick
+    render();
+  }
+  else if("next" in d){if(s.step>wake(s.night).length){s.night++;s.step=0}else s.step++;turn()}
+  else if("back" in d){if(s.step)s.step--;else{s.night--;s.step=wake(s.night).length+1}turn()}
+  else if("new" in d){if(confirm("จบเกมนี้? บทบาท สถานะ และบันทึกจะหายไป รายชื่อผู้เล่นยังอยู่")){s.players=null;s.notes=[];turn()}}
+});
+render();
+}
+</script>
+</body>
+</html>

@@ -223,7 +223,7 @@ test("landing page: counts from the deck, links to every mode, joins a room by c
   await p.waitForSelector("#counts span");
   assert.match(await p.locator("#counts").innerText(), /\d+ เรื่อง\s*[\d,]+ คำถาม/);
   assert.match(await p.locator("#lv3").innerText(), /ข้อ/);
-  for (const href of ["solo.html", "solo.html?universe=marvel", "host.html", "sets.html", "privacy.html"])
+  for (const href of ["solo.html", "solo.html?universe=marvel", "host.html", "sets.html", "werewolf.html", "privacy.html"])
     assert.ok(await p.locator(`a[href="${href}"]`).count(), href);
   // the hamburger menu opens, closes on Escape and on a click outside
   assert.ok(!(await p.locator("#menu").isVisible()));
